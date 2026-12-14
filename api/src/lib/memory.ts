@@ -3,6 +3,7 @@ import type {
   AuditEvent, AuthUser, ContentType, Entry, EntryVersion, Media, Member, Role, Site,
 } from '../types.js';
 import { conflict, unauthorized } from './errors.js';
+import { apiFileUrl, sniffContentType } from './files.js';
 
 const clone = <T>(v: T): T => structuredClone(v);
 
@@ -114,6 +115,10 @@ export class MemoryStore implements Store {
   }
   async deleteMedia(siteId: string, id: string) { this.media.get(siteId)?.delete(id); }
 
+  storageUsed = 0;
+  async getStorageUsed() { return Math.max(0, this.storageUsed); }
+  async addStorageUsed(delta: number) { this.storageUsed += delta; }
+
   async addAudit(siteId: string, e: AuditEvent) { this.audit.set(siteId, [clone(e), ...(this.audit.get(siteId) ?? [])]); }
   async listAudit(siteId: string, limit: number) { return (this.audit.get(siteId) ?? []).slice(0, limit).map(clone); }
 }
@@ -144,11 +149,37 @@ export class MemoryIdentity implements Identity {
 
 export class MemoryBlobs implements Blobs {
   files = new Map<string, { size: number; contentType: string }>();
+  /** Parts received in chunked mode. */
+  chunks = new Map<string, { parts: number; data: Map<number, Buffer> }>();
+
+  constructor(readonly uploadMode: 'direct' | 'chunked' = 'direct', private readonly apiUrl = 'https://api.example.test') {}
+
   async createUploadUrl(path: string, contentType: string, maxBytes: number) {
     return `https://upload.example.test/${encodeURIComponent(path)}?ct=${encodeURIComponent(contentType)}&max=${maxBytes}`;
   }
+  async writeChunk(path: string, part: number, parts: number, data: Buffer) {
+    const c = this.chunks.get(path) ?? { parts, data: new Map<number, Buffer>() };
+    c.parts = parts;
+    c.data.set(part, Buffer.from(data));
+    this.chunks.set(path, c);
+    if (c.data.size === parts) {
+      const all = Buffer.concat([...Array(parts).keys()].map((i) => c.data.get(i)!));
+      this.files.set(path, { size: all.length, contentType: sniffContentType(all.subarray(0, 32)) });
+    }
+  }
+  async read(path: string) {
+    const c = this.chunks.get(path);
+    const f = this.files.get(path);
+    if (!c || !f) return null;
+    return { contentType: f.contentType, data: Buffer.concat([...Array(c.parts).keys()].map((i) => c.data.get(i)!)) };
+  }
   async stat(path: string) { return this.files.get(path) ?? null; }
-  async delete(path: string) { this.files.delete(path); }
-  async deletePrefix(prefix: string) { for (const k of [...this.files.keys()]) if (k.startsWith(prefix)) this.files.delete(k); }
-  publicUrl(path: string) { return `https://cdn.example.test/${path}`; }
+  async delete(path: string) { this.files.delete(path); this.chunks.delete(path); }
+  async deletePrefix(prefix: string) {
+    for (const k of [...this.files.keys()]) if (k.startsWith(prefix)) this.files.delete(k);
+    for (const k of [...this.chunks.keys()]) if (k.startsWith(prefix)) this.chunks.delete(k);
+  }
+  publicUrl(path: string) {
+    return this.uploadMode === 'chunked' ? apiFileUrl(this.apiUrl, path) : `https://cdn.example.test/${path}`;
+  }
 }

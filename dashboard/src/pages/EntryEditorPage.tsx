@@ -125,14 +125,16 @@ function EditorForm({ type, initial, single, panel }: { type: ContentType; initi
   const publish = useMutation({
     mutationFn: async () => {
       const created = await ensureCreated();
-      const res = await api.post<{ data: Entry }>(`/sites/${siteId}/entries/${created.id}/publish`, {
+      const res = await api.post<{ data: Entry; rebuild?: 'requested' | 'failed' }>(`/sites/${siteId}/entries/${created.id}/publish`, {
         data, expectedUpdatedAt: created.updatedAt,
       });
-      return { e: res.data, wasNew: !entry };
+      return { e: res.data, wasNew: !entry, rebuild: res.rebuild };
     },
-    onSuccess: ({ e, wasNew }) => {
+    onSuccess: ({ e, wasNew, rebuild }) => {
       accept(e);
-      toast.success('Published', { description: 'Your website will show it within a few seconds.' });
+      if (rebuild === 'requested') toast.success('Published', { description: 'Your website is updating. Changes appear in about a minute.' });
+      else if (rebuild === 'failed') toast.warning('Published, but the website didn’t start updating', { description: 'Try “Update website now” in Settings, or tell the site owner.' });
+      else toast.success('Published', { description: 'Your website will show it within a few seconds.' });
       panel?.onPublished?.();
       if (wasNew && !single) {
         if (panel) panel.onCreated?.(e.id);
@@ -246,7 +248,11 @@ function EditorForm({ type, initial, single, panel }: { type: ContentType; initi
             value={data[f.key]}
             onChange={(v) => {
               setData((d) => ({ ...d, [f.key]: v }));
-              if (errors[f.key]) setErrors(({ [f.key]: _, ...rest }) => rest);
+              // Clear this field's errors, including those on nested items.
+              setErrors((errs) => {
+                const own = (k: string) => k === f.key || k.startsWith(`${f.key}.`);
+                return Object.keys(errs).some(own) ? Object.fromEntries(Object.entries(errs).filter(([k]) => !own(k))) : errs;
+              });
             }}
           />
         </div>

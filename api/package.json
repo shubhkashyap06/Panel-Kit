@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "create-admin": "tsx --env-file-if-exists=.env scripts/create-admin.ts",
-    "import": "tsx --env-file-if-exists=.env scripts/import.ts"
+    "import": "tsx --env-file-if-exists=.env scripts/import.ts",
+    "import-bundle": "tsx --env-file-if-exists=.env scripts/import-bundle.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

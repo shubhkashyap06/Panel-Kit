@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { Router, type Request } from 'express';
+import express, { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { Deps } from '../deps.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { CHUNK_SIZE } from '../lib/files.js';
 import { safeFileName } from '../lib/sanitize.js';
 import {
-  contentTypeInputSchema, originSchema, parseBody, siteIdSchema, typeIdSchema, validateEntryData,
+  contentTypeInputSchema, deployHookSchema, originSchema, parseBody, siteIdSchema, typeIdSchema, validateEntryData,
 } from '../lib/schema.js';
 import { STARTERS } from '../lib/starters.js';
 import { requireSiteRole } from '../middleware/auth.js';
-import type { ContentType, Entry, Media, Member, Site } from '../types.js';
+import type { ContentType, Entry, Media, Member, Role, Site } from '../types.js';
 
 const newId = () => randomUUID().replace(/-/g, '').slice(0, 20);
 
@@ -18,6 +19,18 @@ export const ALLOWED_UPLOAD_TYPES = new Set([
 ]);
 
 const roleSchema = z.enum(['owner', 'editor']);
+
+/** What the dashboard may see of a site: the rebuild hook URL is a secret and never leaves the server. */
+export function siteView(site: Site, role: Role | undefined) {
+  const { deployHook, ...rest } = site;
+  let host: string | undefined;
+  try { host = deployHook ? new URL(deployHook).hostname : undefined; } catch { host = undefined; }
+  return {
+    ...rest,
+    role,
+    rebuild: { configured: !!deployHook, ...(role === 'owner' && host ? { host } : {}), lastAt: site.lastRebuildAt ?? null },
+  };
+}
 const entryWriteSchema = z.object({
   data: z.record(z.unknown()).default({}),
   /** Optimistic concurrency: reject the write if someone else saved in between. */
@@ -53,6 +66,30 @@ export function adminRouter(deps: Deps): Router {
     return e;
   }
 
+  /**
+   * Asks a statically built website to rebuild (e.g. a Vercel deploy hook) after
+   * published content changed. Never throws: publishing must not fail because of it.
+   */
+  async function rebuild(req: Request, reason: string): Promise<'requested' | 'failed' | undefined> {
+    const site = await store.getSite(req.site!.id);
+    if (!site?.deployHook) return undefined;
+    try {
+      const res = await (deps.fetch ?? fetch)(site.deployHook, {
+        method: 'POST',
+        redirect: 'error', // never follow redirects to somewhere else
+        signal: AbortSignal.timeout(5000),
+        headers: { 'User-Agent': 'PanelKit-Rebuild/1.0' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await store.updateSite(site.id, { lastRebuildAt: now() });
+      return 'requested';
+    } catch (err) {
+      console.error(`rebuild hook failed (${reason})`, err instanceof Error ? err.message : err);
+      await audit(req, 'site.rebuild_failed', site.id, { reason });
+      return 'failed';
+    }
+  }
+
   function checkFresh(entry: Entry, expected?: string) {
     if (expected && expected !== entry.updatedAt) {
       throw conflict(`${entry.updatedBy} saved a newer version of this entry. Reload to see their changes.`);
@@ -82,8 +119,8 @@ export function adminRouter(deps: Deps): Router {
 
   r.get('/sites', async (req, res) => {
     const list = req.isPlatformAdmin
-      ? (await store.listSites()).map((s) => ({ ...s, role: 'owner' as const }))
-      : (await store.listSitesForUser(req.user!.uid)).map(({ site, role }) => ({ ...site, role }));
+      ? (await store.listSites()).map((s) => siteView(s, 'owner'))
+      : (await store.listSitesForUser(req.user!.uid)).map(({ site, role }) => siteView(site, role));
     list.sort((a, b) => a.name.localeCompare(b.name));
     res.json({ data: list });
   });
@@ -111,31 +148,45 @@ export function adminRouter(deps: Deps): Router {
     }
     req.site = site;
     await audit(req, 'site.create', site.id, { starter: body.starter });
-    res.status(201).json({ data: { ...site, role: 'owner' } });
+    res.status(201).json({ data: siteView(site, 'owner') });
   });
 
   r.get('/sites/:siteId', editor, (req, res) => {
-    res.json({ data: { ...req.site!, role: req.role } });
+    res.json({ data: siteView(req.site!, req.role) });
   });
 
   r.patch('/sites/:siteId', owner, async (req, res) => {
     const body = parseBody(z.object({
       name: z.string().trim().min(1).max(80).optional(),
       allowedOrigins: z.array(originSchema).max(20).optional(),
+      /** A rebuild webhook URL, or null/"" to remove it. */
+      deployHook: z.union([deployHookSchema, z.literal(''), z.null()]).optional(),
     }), req.body);
     const patch: Partial<Site> = { updatedAt: now() };
     if (body.name) patch.name = body.name;
     if (body.allowedOrigins) patch.allowedOrigins = [...new Set(body.allowedOrigins)];
+    if (body.deployHook !== undefined) patch.deployHook = body.deployHook || null;
     await store.updateSite(req.site!.id, patch);
     await audit(req, 'site.update', req.site!.id, { fields: Object.keys(body) });
-    res.json({ data: { ...req.site!, ...patch, role: req.role } });
+    res.json({ data: siteView({ ...req.site!, ...patch }, req.role) });
+  });
+
+  /** Rebuild the website now (for statically built sites with a rebuild hook). */
+  r.post('/sites/:siteId/rebuild', editor, async (req, res) => {
+    if (!req.site!.deployHook) throw badRequest('This website has no rebuild hook. An owner can add one in Settings.');
+    const result = await rebuild(req, 'manual');
+    if (result === 'requested') await audit(req, 'site.rebuild', req.site!.id);
+    if (result !== 'requested') throw badRequest('The website did not accept the rebuild request. Check the hook URL in Settings.');
+    res.json({ data: { rebuild: result } });
   });
 
   r.delete('/sites/:siteId', owner, async (req, res) => {
     const { confirm } = parseBody(z.object({ confirm: z.string() }), req.body);
     if (confirm !== req.site!.id) throw badRequest('Type the site ID to confirm deletion');
+    const media = await store.listMedia(req.site!.id, 100_000);
     await deps.blobs.deletePrefix(`tenants/${req.site!.id}/`);
     await store.deleteSite(req.site!.id);
+    await store.addStorageUsed(-media.filter((x) => x.status === 'ready').reduce((n, x) => n + x.size, 0));
     res.status(204).end();
   });
 
@@ -229,9 +280,11 @@ export function adminRouter(deps: Deps): Router {
 
   r.delete('/sites/:siteId/types/:typeId', owner, async (req, res) => {
     const t = await loadType(req.site!.id, req.params.typeId!);
+    const hadPublished = (await store.listEntries(req.site!.id, t.id, { publishedOnly: true, limit: 1, offset: 0, sort: 'order' })).length > 0;
     await store.deleteEntriesOfType(req.site!.id, t.id);
     await store.deleteType(req.site!.id, t.id);
     await audit(req, 'type.delete', t.id);
+    if (hadPublished) await rebuild(req, 'type.delete');
     res.status(204).end();
   });
 
@@ -300,7 +353,7 @@ export function adminRouter(deps: Deps): Router {
     await store.putEntry(req.site!.id, next);
     await store.addVersion(req.site!.id, { id: newId(), entryId: entry.id, data: clean, publishedAt: at, publishedBy: req.user!.email });
     await audit(req, 'entry.publish', `${t.id}/${entry.id}`);
-    res.json({ data: next });
+    res.json({ data: next, rebuild: await rebuild(req, 'publish') });
   });
 
   r.post('/sites/:siteId/entries/:entryId/unpublish', editor, async (req, res) => {
@@ -311,13 +364,14 @@ export function adminRouter(deps: Deps): Router {
     };
     await store.putEntry(req.site!.id, next);
     await audit(req, 'entry.unpublish', `${entry.typeId}/${entry.id}`);
-    res.json({ data: next });
+    res.json({ data: next, rebuild: entry.isPublished ? await rebuild(req, 'unpublish') : undefined });
   });
 
   r.delete('/sites/:siteId/entries/:entryId', editor, async (req, res) => {
     const entry = await loadEntry(req.site!.id, req.params.entryId!);
     await store.deleteEntry(req.site!.id, entry.id);
     await audit(req, 'entry.delete', `${entry.typeId}/${entry.id}`);
+    if (entry.isPublished) await rebuild(req, 'delete');
     res.status(204).end();
   });
 
@@ -330,6 +384,7 @@ export function adminRouter(deps: Deps): Router {
     if (ids.some((id) => !known.has(id))) throw badRequest('Order contains entries from another content type');
     await store.setEntryOrders(req.site!.id, ids.map((id, order) => ({ id, order })));
     await audit(req, 'entry.reorder', t.id);
+    if (entries.some((e) => e.isPublished)) await rebuild(req, 'reorder');
     res.status(204).end();
   });
 
@@ -369,6 +424,9 @@ export function adminRouter(deps: Deps): Router {
     }
     const max = deps.config.maxUploadBytes;
     if (body.size > max) throw badRequest(`Files must be ${Math.round(max / 1024 / 1024)} MB or smaller`);
+    if ((await store.getStorageUsed()) + body.size > deps.config.maxStorageBytes) {
+      throw badRequest('Storage is full. Delete unused files in Media to make room.');
+    }
 
     const id = newId();
     const path = `tenants/${req.site!.id}/media/${id}/${safeFileName(body.name)}`;
@@ -377,10 +435,19 @@ export function adminRouter(deps: Deps): Router {
       size: body.size, alt: '', status: 'pending', createdAt: now(), createdBy: req.user!.email,
     };
     await store.putMedia(req.site!.id, media);
-    const uploadUrl = await deps.blobs.createUploadUrl(path, body.contentType, max);
+
+    if (deps.blobs.uploadMode === 'chunked') {
+      // The browser sends the file to the API in parts (see PUT …/parts/:part).
+      res.status(201).json({
+        data: { mediaId: id, mode: 'chunked', chunkSize: CHUNK_SIZE, parts: Math.max(1, Math.ceil(body.size / CHUNK_SIZE)) },
+      });
+      return;
+    }
+    const uploadUrl = await deps.blobs.createUploadUrl!(path, body.contentType, max);
     res.status(201).json({
       data: {
         mediaId: id,
+        mode: 'direct',
         uploadUrl,
         method: 'PUT',
         headers: { 'Content-Type': body.contentType, 'x-goog-content-length-range': `0,${max}` },
@@ -388,21 +455,50 @@ export function adminRouter(deps: Deps): Router {
     });
   });
 
+  /** One part of a chunked upload. Raw bytes; the part count is fixed by the declared size. */
+  r.put(
+    '/sites/:siteId/media/:mediaId/parts/:part',
+    editor,
+    express.raw({ type: () => true, limit: CHUNK_SIZE + 1024 }),
+    async (req, res) => {
+      if (deps.blobs.uploadMode !== 'chunked' || !deps.blobs.writeChunk) throw notFound('Not available');
+      const m = await store.getMedia(req.site!.id, req.params.mediaId!);
+      if (!m || m.status !== 'pending') throw notFound('Upload not found');
+      const parts = Math.max(1, Math.ceil(m.size / CHUNK_SIZE));
+      const part = Number(req.params.part);
+      const body = req.body as unknown;
+      if (!Number.isInteger(part) || part < 0 || part >= parts) throw badRequest('Invalid part number');
+      if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest('Empty upload part');
+      const expected = part < parts - 1 ? CHUNK_SIZE : m.size - CHUNK_SIZE * (parts - 1);
+      if (body.length !== expected) throw badRequest('Upload part has the wrong size');
+      await deps.blobs.writeChunk(m.path, part, parts, body);
+      res.status(204).end();
+    },
+  );
+
   r.post('/sites/:siteId/media/:mediaId/complete', editor, async (req, res) => {
     const m = await store.getMedia(req.site!.id, req.params.mediaId!);
     if (!m) throw notFound('Upload not found');
     const { alt } = parseBody(z.object({ alt: z.string().trim().max(300).default('') }), req.body ?? {});
     const stat = await deps.blobs.stat(m.path);
     if (!stat) throw badRequest('The file was not uploaded. Please try again.');
-    if (stat.size > deps.config.maxUploadBytes || stat.contentType !== m.contentType) {
+    const sizeMismatch = deps.blobs.uploadMode === 'chunked' && stat.size !== m.size;
+    if (stat.size > deps.config.maxUploadBytes || stat.contentType !== m.contentType || sizeMismatch) {
       await deps.blobs.delete(m.path);
       await store.deleteMedia(req.site!.id, m.id);
       throw badRequest('The uploaded file did not match what was expected and was removed');
     }
+    if (m.status === 'ready') throw badRequest('This upload is already complete');
     const ready: Media = { ...m, size: stat.size, alt, status: 'ready' };
     await store.putMedia(req.site!.id, ready);
+    await store.addStorageUsed(stat.size);
     await audit(req, 'media.upload', m.name);
     res.json({ data: ready });
+  });
+
+  /** Storage used by all websites, against the free-tier cap. */
+  r.get('/sites/:siteId/storage', editor, async (_req, res) => {
+    res.json({ data: { used: await store.getStorageUsed(), limit: deps.config.maxStorageBytes } });
   });
 
   r.patch('/sites/:siteId/media/:mediaId', editor, async (req, res) => {
@@ -419,6 +515,7 @@ export function adminRouter(deps: Deps): Router {
     if (!m) throw notFound('File not found');
     await deps.blobs.delete(m.path);
     await store.deleteMedia(req.site!.id, m.id);
+    if (m.status === 'ready') await store.addStorageUsed(-m.size);
     await audit(req, 'media.delete', m.name);
     res.status(204).end();
   });

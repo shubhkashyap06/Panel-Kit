@@ -16,7 +16,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu';
 import { Badge, ErrorState, LoadingRows } from '@/components/ui/misc';
 import { Segmented, Switch } from '@/components/ui/switch';
 import { api, errorMessage } from '@/lib/api';
-import { FIELD_TYPE_META, FIELD_TYPE_ORDER } from '@/lib/fieldTypes';
+import { ADVANCED_FIELD_TYPES, FIELD_TYPE_META, FIELD_TYPE_ORDER } from '@/lib/fieldTypes';
 import { qk, useType } from '@/lib/queries';
 import type { ContentType, Field, FieldType } from '@/lib/types';
 import { camelKey, cn, slugify } from '@/lib/utils';
@@ -216,6 +216,7 @@ export function TypeEditorPage() {
   if (!isOwner) return <OwnerOnly />;
   if (typeId && existing.isError) return <ErrorState message={errorMessage(existing.error)} />;
   if (typeId && !existing.data) return <LoadingRows />;
+  if (existing.data && isAdvanced(existing.data.fields)) return <AdvancedTypeView type={existing.data} />;
   return <TypeForm key={typeId ?? 'new'} existing={existing.data ?? null} />;
 }
 
@@ -380,6 +381,57 @@ function TypeForm({ existing }: { existing: ContentType | null }) {
         danger
         onConfirm={() => blocker.proceed?.()}
       />
+    </div>
+  );
+}
+
+/* ------------------- Read-only view for imported models ------------------- */
+
+/** Nested or block-based models are set up from code; the visual editor can't edit them safely. */
+function isAdvanced(fields: Field[], depth = 0): boolean {
+  return fields.some((f) => ADVANCED_FIELD_TYPES.has(f.type)
+    || (f.type === 'list' && (depth > 0 || isAdvanced(f.fields ?? [], depth + 1))));
+}
+
+function FieldTree({ fields }: { fields: Field[] }) {
+  return (
+    <ul className="space-y-1">
+      {fields.map((f) => (
+        <li key={f.key}>
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-ink-3 [&_svg]:size-3.5">{FIELD_TYPE_META[f.type]?.icon}</span>
+            <span className="font-medium">{f.label}</span>
+            <span className="text-xs text-ink-3">{FIELD_TYPE_META[f.type]?.label ?? f.type}{f.required ? ' · required' : ''}</span>
+          </div>
+          {f.fields?.length ? <div className="ml-[7px] mt-1 border-l border-line/10 pl-4"><FieldTree fields={f.fields} /></div> : null}
+          {f.variants?.length ? (
+            <div className="ml-[7px] mt-1 space-y-2 border-l border-line/10 pl-4">
+              {f.variants.map((v) => (
+                <div key={v.key}>
+                  <p className="text-xs font-medium uppercase tracking-wide text-ink-3">{v.label}</p>
+                  <div className="mt-1"><FieldTree fields={v.fields} /></div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AdvancedTypeView({ type }: { type: ContentType }) {
+  const { siteId } = useSiteContext();
+  return (
+    <div className="animate-fade-in">
+      <Link to={`/s/${siteId}/schema`} className="mb-3 inline-flex items-center gap-1 text-sm text-ink-3 hover:text-ink">← Content model</Link>
+      <h1 className="text-xl font-semibold tracking-tight">{type.name}</h1>
+      <p className="mt-1 max-w-[60ch] text-sm text-ink-2">
+        This content type matches your website’s code exactly, so only your developer can change its structure.
+        Editing its content works as usual.
+      </p>
+      <div className="card mt-5 max-w-[760px] p-5"><FieldTree fields={type.fields} /></div>
+      <Link to={`/s/${siteId}/c/${type.id}`} className="mt-4 inline-block"><Button variant="secondary">Edit content</Button></Link>
     </div>
   );
 }

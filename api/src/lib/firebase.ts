@@ -1,9 +1,10 @@
 import { applicationDefault, cert, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
-import { FieldPath, getFirestore, type Firestore, type Query } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue, getFirestore, type Firestore, type Query } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
-import type { Blobs, Deps, Identity, ListEntriesOptions, Store } from '../deps.js';
+import type { Blobs, Config, Deps, Identity, ListEntriesOptions, Store } from '../deps.js';
 import { configFromEnv } from '../deps.js';
+import { apiFileUrl, parseMediaPath, sniffContentType } from './files.js';
 import type {
   AuditEvent, ContentType, Entry, EntryVersion, Media, Member, Role, Site,
 } from '../types.js';
@@ -149,6 +150,16 @@ export class FirestoreStore implements Store {
   }
   async deleteMedia(siteId: string, id: string) { await this.col(siteId, 'media').doc(id).delete(); }
 
+  private usageDoc() { return this.db.collection('system').doc('storage'); }
+  async getStorageUsed() {
+    const snap = await this.usageDoc().get();
+    return Math.max(0, Number(snap.get('bytes') ?? 0));
+  }
+  async addStorageUsed(delta: number) {
+    if (!delta) return;
+    await this.usageDoc().set({ bytes: FieldValue.increment(delta), updatedAt: new Date().toISOString() }, { merge: true });
+  }
+
   async addAudit(siteId: string, e: AuditEvent) { await this.col(siteId, 'audit').doc(e.id).set(e); }
   async listAudit(siteId: string, limit: number) {
     return (await this.col(siteId, 'audit').orderBy('at', 'desc').limit(limit).get()).docs.map((d) => d.data() as AuditEvent);
@@ -183,6 +194,7 @@ export class FirebaseIdentity implements Identity {
 }
 
 export class GcsBlobs implements Blobs {
+  readonly uploadMode = 'direct' as const;
   constructor(private readonly bucket: ReturnType<ReturnType<typeof getStorage>['bucket']>) {}
 
   async createUploadUrl(path: string, contentType: string, maxBytes: number) {
@@ -211,13 +223,89 @@ export class GcsBlobs implements Blobs {
   }
 }
 
+/**
+ * Files stored in Firestore itself, for projects on the free Spark plan (where Cloud
+ * Storage is not available). Each file is split into parts under 1 MiB:
+ *   tenants/{siteId}/files/{mediaId}            { path, parts, sizes, contentType }
+ *   tenants/{siteId}/files/{mediaId}/parts/{n}  { data: Bytes }
+ * Files are served by the public API with long-lived cache headers, so a CDN
+ * absorbs repeat views and Firestore reads stay low.
+ */
+export class FirestoreBlobs implements Blobs {
+  readonly uploadMode = 'chunked' as const;
+  constructor(private readonly db: Firestore, private readonly config: Pick<Config, 'publicApiUrl'>) {}
+
+  private doc(path: string) {
+    const p = parseMediaPath(path);
+    if (!p) throw new Error(`Unsupported file path: ${path}`);
+    return this.db.collection('tenants').doc(p.siteId).collection('files').doc(p.mediaId);
+  }
+
+  async writeChunk(path: string, part: number, parts: number, data: Buffer) {
+    const ref = this.doc(path);
+    await ref.collection('parts').doc(String(part)).set({ data });
+    // merge:true deep-merges the sizes map, so parts can arrive in any order.
+    const meta: Record<string, unknown> = { path, parts, sizes: { [String(part)]: data.length }, updatedAt: new Date().toISOString() };
+    if (part === 0) meta.contentType = sniffContentType(data.subarray(0, 32));
+    await ref.set(meta, { merge: true });
+  }
+
+  private async meta(path: string) {
+    const snap = await this.doc(path).get();
+    if (!snap.exists) return null;
+    const m = snap.data() as { parts?: number; sizes?: Record<string, number>; contentType?: string };
+    const parts = m.parts ?? 0;
+    const sizes = m.sizes ?? {};
+    if (!parts || Object.keys(sizes).length !== parts) return null; // still uploading
+    const size = Object.values(sizes).reduce((a, b) => a + b, 0);
+    return { parts, size, contentType: m.contentType ?? 'application/octet-stream' };
+  }
+
+  async stat(path: string) {
+    const m = await this.meta(path);
+    return m ? { size: m.size, contentType: m.contentType } : null;
+  }
+
+  async read(path: string) {
+    const m = await this.meta(path);
+    if (!m) return null;
+    const snaps = await this.doc(path).collection('parts').get();
+    const byIndex = new Map(snaps.docs.map((d) => [Number(d.id), d.get('data') as Buffer | Uint8Array]));
+    const chunks: Buffer[] = [];
+    for (let i = 0; i < m.parts; i++) {
+      const c = byIndex.get(i);
+      if (!c) return null;
+      chunks.push(Buffer.from(c));
+    }
+    return { contentType: m.contentType, data: Buffer.concat(chunks) };
+  }
+
+  async delete(path: string) {
+    await this.db.recursiveDelete(this.doc(path));
+  }
+
+  async deletePrefix(prefix: string) {
+    const m = /^tenants\/([^/]+)\//.exec(prefix);
+    if (m) await this.db.recursiveDelete(this.db.collection('tenants').doc(m[1]!).collection('files'));
+  }
+
+  publicUrl(path: string) {
+    return apiFileUrl(this.config.publicApiUrl, path);
+  }
+}
+
 export function createFirebaseDeps(env: NodeJS.ProcessEnv = process.env): Deps {
   const app = initFirebaseApp(env);
   const config = configFromEnv(env);
+  const db = getFirestore(app);
+  // MEDIA_STORAGE=cloud-storage needs the Blaze plan; the default works on the free Spark plan.
+  const blobs: Blobs = env.MEDIA_STORAGE === 'cloud-storage'
+    ? new GcsBlobs(getStorage(app).bucket())
+    : new FirestoreBlobs(db, config);
   return {
-    store: new FirestoreStore(getFirestore(app)),
+    store: new FirestoreStore(db),
     identity: new FirebaseIdentity(getAuth(app), config.dashboardUrl),
-    blobs: new GcsBlobs(getStorage(app).bucket()),
+    blobs,
     config,
   };
 }

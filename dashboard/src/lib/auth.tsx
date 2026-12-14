@@ -33,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await fbSignOut(auth());
     },
     async resetPassword(email) {
-      await sendPasswordResetEmail(auth(), email.trim(), { url: `${location.origin}/login` });
+      await sendPasswordResetEmail(auth(), email.trim(), { url: `${location.origin}${import.meta.env.BASE_URL}login` });
     },
   }), [user]);
 

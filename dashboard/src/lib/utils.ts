@@ -58,7 +58,14 @@ export function formatBytes(n: number): string {
 /** Best human title for an entry: the first non-empty text field. */
 export function entryTitle(type: ContentType | undefined, data: EntryData | null | undefined): string {
   if (!type || !data) return 'Untitled';
-  for (const f of type.fields) {
+  // A field that is obviously the title wins over whatever text field comes first (e.g. a web address).
+  const named = ['title', 'name', 'heading', 'q', 'question', 'label'];
+  const ordered = [...type.fields].sort((a, b) => {
+    const ia = named.indexOf(a.key);
+    const ib = named.indexOf(b.key);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  for (const f of ordered) {
     const v = data[f.key];
     if ((f.type === 'text' || f.type === 'textarea') && typeof v === 'string' && v.trim()) return v.trim();
   }

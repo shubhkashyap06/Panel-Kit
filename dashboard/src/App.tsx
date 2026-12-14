@@ -32,6 +32,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** Sub-path the dashboard is served from ("" at the root, "/gyanadmin" under a website). */
+export const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/', element: <RequireAuth><SitesPage /></RequireAuth> },
@@ -55,4 +58,4 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <NotFound /> },
-]);
+], { basename: BASE_PATH || undefined });

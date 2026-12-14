@@ -53,6 +53,11 @@ export interface Store {
   listMedia(siteId: string, limit: number): Promise<Media[]>;
   deleteMedia(siteId: string, mediaId: string): Promise<void>;
 
+  /** Bytes of uploaded files across ALL websites (one bucket = one free-tier allowance). */
+  getStorageUsed(): Promise<number>;
+  /** Adds (or with a negative number, subtracts) bytes from the running total. */
+  addStorageUsed(delta: number): Promise<void>;
+
   addAudit(siteId: string, event: AuditEvent): Promise<void>;
   listAudit(siteId: string, limit: number): Promise<AuditEvent[]>;
 }
@@ -65,9 +70,21 @@ export interface Identity {
   createSetupLink(email: string): Promise<string>;
 }
 
+/**
+ * File storage. Two upload styles:
+ * - `direct`: the browser PUTs the file straight to storage with a signed URL (Cloud Storage).
+ * - `chunked`: the browser sends the file to the API in parts, which stores them itself
+ *   (Firestore, for projects on Firebase's free Spark plan, where Cloud Storage is unavailable).
+ */
 export interface Blobs {
-  /** Signed URL for a direct browser → storage PUT, limited to one content type and size. */
-  createUploadUrl(path: string, contentType: string, maxBytes: number): Promise<string>;
+  readonly uploadMode: 'direct' | 'chunked';
+  /** For `direct`: signed URL for one PUT, limited to one content type and size. */
+  createUploadUrl?(path: string, contentType: string, maxBytes: number): Promise<string>;
+  /** For `chunked`: stores part `part` (0-based) of `parts`. */
+  writeChunk?(path: string, part: number, parts: number, data: Buffer): Promise<void>;
+  /** For `chunked`: the whole file, for serving through the public API. */
+  read?(path: string): Promise<{ contentType: string; data: Buffer } | null>;
+  /** Size and the content type actually stored (sniffed from the bytes for `chunked`). Null if incomplete. */
   stat(path: string): Promise<{ size: number; contentType: string } | null>;
   delete(path: string): Promise<void>;
   deletePrefix(prefix: string): Promise<void>;
@@ -81,8 +98,16 @@ export interface Config {
   /** If false, only platform admins can create new sites. */
   allowSelfServeSites: boolean;
   maxUploadBytes: number;
+  /**
+   * Hard cap on stored files across all websites. Defaults to 4.5 GB so the project
+   * stays inside the free 5 GB of Cloud Storage (or Firestore's free 1 GiB with
+   * MEDIA_STORAGE=firestore, where the default is 800 MB).
+   */
+  maxStorageBytes: number;
   /** Seconds websites may cache public responses. Lower = edits appear faster. */
   publicCacheSeconds: number;
+  /** Public base URL of this API (used for links to files it serves itself). */
+  publicApiUrl: string;
 }
 
 export interface Deps {
@@ -91,6 +116,8 @@ export interface Deps {
   blobs: Blobs;
   config: Config;
   now?: () => Date;
+  /** HTTP client for outgoing webhooks (defaults to global fetch; replaced in tests). */
+  fetch?: typeof fetch;
 }
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
@@ -104,6 +131,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
     dashboardUrl,
     allowSelfServeSites: env.ALLOW_SELF_SERVE_SITES === 'true',
     maxUploadBytes: Math.max(1, Number(env.MAX_UPLOAD_MB ?? 10)) * 1024 * 1024,
+    maxStorageBytes: Math.max(1, Number(env.MAX_STORAGE_MB ?? (env.MEDIA_STORAGE === 'cloud-storage' ? 4608 : 800))) * 1024 * 1024,
     publicCacheSeconds: Math.max(0, Number(env.PUBLIC_CACHE_SECONDS ?? 10)),
+    publicApiUrl: (env.PUBLIC_API_URL ?? `http://localhost:${env.PORT ?? 4000}`).replace(/\/$/, ''),
   };
 }

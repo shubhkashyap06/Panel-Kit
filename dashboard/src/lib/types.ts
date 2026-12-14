@@ -4,7 +4,8 @@ export type Role = 'owner' | 'editor';
 
 export type FieldType =
   | 'text' | 'textarea' | 'richtext' | 'number' | 'boolean' | 'date'
-  | 'image' | 'gallery' | 'link' | 'select' | 'list';
+  | 'image' | 'gallery' | 'link' | 'select' | 'list'
+  | 'url' | 'strings' | 'group' | 'blocks' | 'color' | 'youtube' | 'file' | 'id';
 
 export interface Field {
   key: string;
@@ -14,6 +15,17 @@ export interface Field {
   help?: string;
   options?: string[];
   fields?: Field[];
+  variants?: BlockVariant[];
+  min?: number;
+  max?: number;
+  summary?: string;
+}
+
+export interface BlockVariant {
+  key: string;
+  label: string;
+  hint?: string;
+  fields: Field[];
 }
 
 export interface ContentType {
@@ -60,6 +72,8 @@ export interface Site {
   createdAt: string;
   updatedAt: string;
   role: Role;
+  /** Rebuild hook status. The hook URL itself never reaches the browser. */
+  rebuild?: { configured: boolean; host?: string; lastAt: string | null };
 }
 
 export interface Member {
@@ -107,3 +121,4 @@ export interface Starter {
 
 export interface ImageValue { url: string; alt?: string; mediaId?: string }
 export interface LinkValue { label?: string; url: string }
+export interface FileValue { url: string; name?: string; mediaId?: string }

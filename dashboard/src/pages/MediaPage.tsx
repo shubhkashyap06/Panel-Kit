@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FileText, ImageIcon, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { toast } from 'sonner';
@@ -13,6 +13,24 @@ import { qk, useMedia } from '@/lib/queries';
 import type { Media } from '@/lib/types';
 import { ACCEPTED_UPLOADS } from '@/lib/upload';
 import { cn, formatBytes, fullDate } from '@/lib/utils';
+
+/** Storage used by all websites against the free-tier cap. Refreshes with the media list. */
+function StorageMeter({ siteId }: { siteId: string }) {
+  const q = useQuery({
+    queryKey: [...qk.media(siteId), 'storage'],
+    queryFn: () => api.get<{ data: { used: number; limit: number } }>(`/sites/${siteId}/storage`).then((r) => r.data),
+  });
+  if (!q.data) return null;
+  const pct = Math.min(100, (q.data.used / q.data.limit) * 100);
+  return (
+    <div className="mb-4 flex items-center gap-3 text-xs text-ink-2" title="Shared by all websites in this PanelKit">
+      <div className="h-1.5 w-40 overflow-hidden rounded-full bg-ink/[0.08]" role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Storage used">
+        <div className={cn('h-full rounded-full', pct > 90 ? 'bg-danger' : pct > 75 ? 'bg-warn' : 'bg-accent')} style={{ width: `${pct}%` }} />
+      </div>
+      <span>{formatBytes(q.data.used)} of {formatBytes(q.data.limit)} free storage used</span>
+    </div>
+  );
+}
 
 function MediaDetail({ media, onClose }: { media: Media | null; onClose: () => void }) {
   const { siteId } = useSiteContext();
@@ -129,6 +147,8 @@ export function MediaPage() {
           </>
         }
       />
+
+      <StorageMeter siteId={siteId} />
 
       <div className="mb-4 flex gap-1">
         {(['all', 'images', 'docs'] as const).map((f) => (

@@ -15,7 +15,7 @@ export function ConnectPage() {
   const types = useTypes(siteId);
   const [method, setMethod] = useState<Method>('embed');
 
-  const embedUrl = `${location.origin}/embed.js`;
+  const embedUrl = `${location.origin}${import.meta.env.BASE_URL}embed.js`;
   const collection = types.data?.find((t) => t.kind === 'collection');
   const single = types.data?.find((t) => t.kind === 'single');
   const cId = collection?.id ?? 'news';

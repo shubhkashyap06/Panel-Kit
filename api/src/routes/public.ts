@@ -96,6 +96,25 @@ export function publicRouter(deps: Deps): Router {
     res.json({ data: toPublicEntry(e) });
   });
 
+  /**
+   * Files stored by the API itself (Firestore storage on the Spark plan). URLs are
+   * immutable (a new upload gets a new ID), so they are cached for a year and a CDN
+   * serves repeat views without touching the database.
+   */
+  router.get('/:siteId/files/:mediaId/:name', async (req, res) => {
+    if (!deps.blobs.read) throw notFound('File not found');
+    const m = await deps.store.getMedia(req.site!.id, String(req.params.mediaId));
+    if (!m || m.status !== 'ready' || !m.path.endsWith(`/${String(req.params.name)}`)) throw notFound('File not found');
+    const file = await deps.blobs.read(m.path);
+    if (!file) throw notFound('File not found');
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Length', String(file.data.length));
+    res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+    res.setHeader('Content-Disposition', `inline; filename="${String(req.params.name).replace(/"/g, '')}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(req.method === 'HEAD' ? undefined : file.data);
+  });
+
   return router;
 }
 

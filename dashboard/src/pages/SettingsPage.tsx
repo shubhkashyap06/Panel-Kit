@@ -36,6 +36,65 @@ function normaliseOrigin(input: string): string | null {
   }
 }
 
+/**
+ * For websites built ahead of time (e.g. Next.js on Vercel): a deploy hook the API
+ * calls after publishing so the site rebuilds with the new content. The URL is a
+ * secret, so it can be replaced or removed here but never shown again.
+ */
+function RebuildSection({ site, siteId }: { site: Site; siteId: string }) {
+  const qc = useQueryClient();
+  const [hook, setHook] = useState('');
+  const rebuild = site.rebuild;
+
+  const save = useMutation({
+    mutationFn: (deployHook: string | null) => api.patch<{ data: Site }>(`/sites/${siteId}`, { deployHook }),
+    onSuccess: ({ data }, deployHook) => {
+      qc.setQueryData(qk.site(siteId), data);
+      setHook('');
+      toast.success(deployHook ? 'Update hook saved' : 'Update hook removed');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const run = useMutation({
+    mutationFn: () => api.post(`/sites/${siteId}/rebuild`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.site(siteId) });
+      toast.success('Your website is updating', { description: 'Changes appear in about a minute.' });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  return (
+    <Section
+      title="Website updates"
+      description="For websites that are built ahead of time. After you publish, PanelKit asks your host to rebuild the site with the new content."
+    >
+      {rebuild?.configured ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-sunken px-3 py-2.5 text-sm">
+          <span className="size-2 rounded-full bg-accent" aria-hidden />
+          <span className="min-w-0 flex-1">
+            Connected{rebuild.host ? <> to <span className="font-mono text-xs">{rebuild.host}</span></> : null}
+            {rebuild.lastAt && <span className="text-ink-3"> · last update {new Date(rebuild.lastAt).toLocaleString()}</span>}
+          </span>
+          <Button size="sm" onClick={() => run.mutate()} loading={run.isPending}>Update website now</Button>
+          <Button size="sm" variant="danger-ghost" onClick={() => save.mutate(null)} loading={save.isPending && save.variables === null}>Remove</Button>
+        </div>
+      ) : (
+        <p className="mb-4 text-sm text-ink-2">Not connected. Content changes reach your site only when it next rebuilds.</p>
+      )}
+      <form onSubmit={(e) => { e.preventDefault(); if (hook.trim()) save.mutate(hook.trim()); }} className="flex gap-2">
+        <div className="flex-1">
+          <FormField label={rebuild?.configured ? 'Replace hook URL' : 'Deploy hook URL'} help="In Vercel: Project → Settings → Git → Deploy Hooks. Kept secret; never shown again.">
+            {(id) => <Input id={id} type="password" autoComplete="off" value={hook} onChange={(e) => setHook(e.target.value)} placeholder="https://api.vercel.com/v1/integrations/deploy/…" />}
+          </FormField>
+        </div>
+        <Button type="submit" className="mt-[22px]" disabled={!hook.trim()} loading={save.isPending && !!save.variables}>Save</Button>
+      </form>
+    </Section>
+  );
+}
+
 export function SettingsPage() {
   const { site, siteId, isOwner } = useSiteContext();
   const qc = useQueryClient();
@@ -125,6 +184,8 @@ export function SettingsPage() {
           </Button>
         </div>
       </Section>
+
+      <RebuildSection site={site} siteId={siteId} />
 
       <Section title="Delete website" description="Permanently removes all content, media and team access for this website." danger>
         <p className="mb-4 text-sm text-ink-2">Your live website will stop showing managed content immediately. This can’t be undone.</p>

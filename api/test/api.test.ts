@@ -10,6 +10,8 @@ const config: Config = {
   allowSelfServeSites: false,
   maxUploadBytes: 5 * 1024 * 1024,
   publicCacheSeconds: 10,
+  publicApiUrl: 'https://api.example.test',
+  maxStorageBytes: 4 * 1024 * 1024,
 };
 
 let store: MemoryStore;
