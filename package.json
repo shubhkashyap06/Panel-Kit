@@ -1,0 +1,25 @@
+{
+  "name": "panelkit",
+  "private": true,
+  "version": "1.0.0",
+  "description": "PanelKit — multi-tenant headless CMS. Connect any website with a script tag, REST API or SDK.",
+  "workspaces": [
+    "api",
+    "dashboard",
+    "embed",
+    "sdk"
+  ],
+  "scripts": {
+    "build": "npm run build -w sdk && npm run build -w embed && npm run build -w api && npm run build -w dashboard",
+    "typecheck": "npm run typecheck -w api && npm run typecheck -w dashboard && npm run typecheck -w sdk",
+    "test": "npm run test -w api && npm run test -w embed",
+    "test:rules": "cd firebase && firebase emulators:exec --only firestore,storage --project demo-panelkit \"node --test test/rules.test.mjs\"",
+    "dev:api": "npm run dev -w api",
+    "dev:dashboard": "npm run dev -w dashboard",
+    "demo": "node scripts/demo.mjs",
+    "create-admin": "npm run create-admin -w api --"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

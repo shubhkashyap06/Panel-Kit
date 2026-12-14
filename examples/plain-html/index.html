@@ -1,0 +1,45 @@
+<!doctype html>
+<!--
+  PanelKit — plain HTML example.
+  Replace YOUR-PANEL, YOUR-API and SITE_ID, and add this page's address
+  under Settings → Allowed websites in the dashboard.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PanelKit · plain HTML example</title>
+  <style>
+    body { font: 16px/1.6 system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 32px 20px; color: #1b1d22; }
+    /* Theme the built-in layouts with CSS variables */
+    [data-cms] { --pk-accent: #1f6f5c; --pk-radius: 14px; }
+    [data-cms-state="loading"] { opacity: .5; }
+    .notice { background: #f3f1ea; border-radius: 10px; padding: 10px 14px; margin-bottom: 32px; }
+  </style>
+</head>
+<body>
+  <!-- Scrolling notice bar -->
+  <div class="notice" data-cms="notices" data-template="marquee" data-speed="25"></div>
+
+  <!-- Single-page fields. The text inside is a fallback if loading fails. -->
+  <h1 data-cms="hero" data-field="headline">Welcome</h1>
+  <p data-cms="hero" data-field="subheadline"></p>
+  <a data-cms="hero" data-field="cta" href="/contact">Get in touch</a>
+
+  <h2>Latest news</h2>
+  <div data-cms="news" data-template="cards" data-limit="3" data-sort="-publishedAt"></div>
+
+  <h2>Upcoming events</h2>
+  <!-- Your own markup with a <template>. {{field}} is escaped; {{date:field}} formats dates. -->
+  <ul data-cms="events" data-limit="5">
+    <template>
+      <li><strong>{{title}}</strong> — {{date:date}} · {{location}}</li>
+    </template>
+  </ul>
+
+  <h2>Gallery</h2>
+  <div data-cms="gallery" data-template="gallery"></div>
+
+  <script src="https://YOUR-PANEL.web.app/embed.js" data-site="SITE_ID" data-api="https://YOUR-API.vercel.app" defer></script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+rules_version = '2';
+
+// PanelKit Firestore rules.
+//
+// Design: ALL writes go through the PanelKit API (Firebase Admin SDK), which
+// bypasses these rules and enforces validation, roles and audit logging.
+// Browsers therefore get NO write access at all, and read access only to the
+// tenants they are a member of. Websites never read Firestore directly — they
+// use the public API, which only returns published content.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isPlatformAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/platformAdmins/$(request.auth.uid));
+    }
+
+    function isMember(siteId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/tenants/$(siteId)/members/$(request.auth.uid));
+    }
+
+    // Platform admin list: a user may check only their own flag.
+    match /platformAdmins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // A tenant and everything under it: readable by its members, never writable from clients.
+    match /tenants/{siteId} {
+      allow read: if isMember(siteId) || isPlatformAdmin();
+      allow write: if false;
+
+      match /{document=**} {
+        allow read: if isMember(siteId) || isPlatformAdmin();
+        allow write: if false;
+      }
+    }
+
+    // Collection-group query used to list "my sites": only your own membership docs.
+    match /{path=**}/members/{memberId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Everything else is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- PanelKit — REST API example with no libraries. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PanelKit · REST example</title>
+  <style>body { font: 16px/1.6 system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; }</style>
+</head>
+<body>
+  <h1>News</h1>
+  <div id="news">Loading…</div>
+
+  <script type="module">
+    const API = 'https://YOUR-API.vercel.app';
+    const SITE = 'SITE_ID';
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+    try {
+      const res = await fetch(`${API}/v1/sites/${SITE}/content/news?limit=5&sort=-publishedAt`);
+      if (!res.ok) throw new Error(res.status);
+      const { data } = await res.json();
+      document.getElementById('news').innerHTML = data.map((n) => `
+        <article>
+          <h2>${esc(n.title)}</h2>
+          <p><small>${esc(n.date)}</small></p>
+          ${n.body ?? ''} <!-- rich text is sanitized by the API -->
+        </article>`).join('') || '<p>No news yet.</p>';
+    } catch (e) {
+      document.getElementById('news').textContent = 'Could not load news.';
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+[
+  {
+    "origin": ["http://localhost:5173", "https://YOUR-PROJECT.web.app"],
+    "method": ["PUT"],
+    "responseHeader": ["Content-Type", "x-goog-content-length-range"],
+    "maxAgeSeconds": 3600
+  },
+  {
+    "origin": ["*"],
+    "method": ["GET", "HEAD"],
+    "maxAgeSeconds": 3600
+  }
+]

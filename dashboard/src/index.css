@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * PanelKit design tokens.
+ * Warm paper + ink neutrals, one restrained accent (white-label via VITE_BRAND_ACCENT).
+ * Glass is reserved for floating chrome (sidebar, action bar, dialogs) — never content.
+ */
+:root {
+  --bg: 40 18% 96.5%;
+  --surface: 0 0% 100%;
+  --sunken: 40 14% 94%;
+  --ink: 228 10% 10%;
+  --ink-2: 228 6% 34%;
+  --ink-3: 228 4% 52%;
+  --line: 228 10% 10%;
+  --accent: 165 56% 28%;
+  --accent-ink: 0 0% 100%;
+  --accent-soft: 165 40% 93%;
+  --ok: 152 52% 34%;
+  --warn: 34 88% 40%;
+  --danger: 3 68% 46%;
+
+  --glass-bg: 40 30% 99% / 0.66;
+  --glass-edge: 0 0% 100% / 0.75;
+  --glass-shadow: 0 0 0 0.5px hsl(228 10% 10% / 0.08), 0 10px 30px -12px hsl(228 20% 10% / 0.18);
+
+  color-scheme: light;
+}
+
+.dark {
+  --bg: 228 9% 7%;
+  --surface: 228 8% 10%;
+  --sunken: 228 9% 6%;
+  --ink: 40 15% 94%;
+  --ink-2: 40 6% 70%;
+  --ink-3: 228 4% 52%;
+  --line: 40 15% 94%;
+  --accent: 162 48% 48%;
+  --accent-ink: 228 10% 8%;
+  --accent-soft: 162 30% 16%;
+  --ok: 152 45% 52%;
+  --warn: 38 85% 58%;
+  --danger: 3 75% 62%;
+
+  --glass-bg: 228 9% 12% / 0.62;
+  --glass-edge: 0 0% 100% / 0.08;
+  --glass-shadow: 0 0 0 0.5px hsl(0 0% 100% / 0.07), 0 16px 40px -12px hsl(0 0% 0% / 0.6);
+
+  color-scheme: dark;
+}
+
+@layer base {
+  * { @apply border-line/10; }
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-bg text-ink font-sans text-base antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  /* A faint wash so the glass chrome has something to refract. Deliberately subtle. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    background:
+      radial-gradient(1200px 600px at -10% -20%, hsl(var(--accent) / 0.07), transparent 60%),
+      radial-gradient(900px 500px at 110% 120%, hsl(var(--ink) / 0.04), transparent 60%);
+  }
+  h1, h2, h3 { @apply font-display tracking-[-0.012em]; }
+  ::selection { background: hsl(var(--accent) / 0.22); }
+  :focus-visible { outline: 2px solid hsl(var(--accent) / 0.7); outline-offset: 2px; border-radius: 6px; }
+}
+
+@layer components {
+  /* Liquid-glass material for floating chrome. */
+  .glass {
+    background: hsl(var(--glass-bg));
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+    box-shadow: inset 0 1px 0 hsl(var(--glass-edge)), var(--glass-shadow);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass { background: hsl(var(--surface)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+
+  .card { @apply bg-surface rounded-lg shadow-card; }
+  .kbd {
+    @apply inline-flex items-center rounded border border-line/15 bg-sunken px-1.5 font-mono text-2xs text-ink-3;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Rich text content inside the editor. */
+  .prose-pk { @apply text-base leading-relaxed; }
+  .prose-pk p { @apply my-2; }
+  .prose-pk h2 { @apply mt-4 mb-2 text-lg font-semibold; }
+  .prose-pk h3 { @apply mt-3 mb-1.5 text-base font-semibold; }
+  .prose-pk ul { @apply my-2 list-disc pl-5; }
+  .prose-pk ol { @apply my-2 list-decimal pl-5; }
+  .prose-pk blockquote { @apply my-2 border-l-2 border-line/20 pl-3 text-ink-2; }
+  .prose-pk a { @apply text-accent underline underline-offset-2; }
+  .prose-pk code { @apply rounded bg-sunken px-1 font-mono text-sm; }
+  .prose-pk hr { @apply my-4 border-line/15; }
+  .prose-pk .ProseMirror { outline: none; min-height: 140px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

@@ -1,0 +1,29 @@
+node_modules/
+dist/
+# Built from embed/ during `npm run build`
+dashboard/public/embed.js
+.vercel/
+coverage/
+
+# Secrets — never commit these
+.env
+.env.*
+!.env.example
+*-adminsdk-*.json
+service-account*.json
+*.pem
+*.key
+
+# Firebase
+.firebase/
+firebase-debug.log
+firestore-debug.log
+storage-debug.log
+ui-debug.log
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
