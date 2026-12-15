@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "description": "Drop-in <script> that fills data-cms elements with published PanelKit content.",
+  "license": "Elastic-2.0",
   "type": "module",
   "scripts": {
     "build": "node build.js",

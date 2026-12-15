@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "PanelKit REST API — Express on Vercel Serverless, Firebase Admin for data.",
+  "license": "Elastic-2.0",
   "type": "module",
   "main": "dist/src/app.js",
   "scripts": {

@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "description": "PanelKit — multi-tenant headless CMS. Connect any website with a script tag, REST API or SDK.",
+  "license": "Elastic-2.0",
   "workspaces": [
     "api",
     "dashboard",
@@ -18,7 +19,7 @@
     "dev:dashboard": "npm run dev -w dashboard",
     "demo": "node scripts/demo.mjs",
     "create-admin": "npm run create-admin -w api --",
-    "sync:python": "node -e \"require('fs').copyFileSync('create-panelkit/index.mjs','python/src/panelkit_cms/create_panelkit.mjs')\"",
+    "sync:python": "node -e \"const fs=require('fs');fs.copyFileSync('create-panelkit/index.mjs','python/src/panelkit_cms/create_panelkit.mjs');for(const d of ['python','create-panelkit'])fs.copyFileSync('LICENSE',d+'/LICENSE')\"",
     "test:python": "cd python && python -m unittest discover -s tests",
     "setup": "node create-panelkit/index.mjs"
   },
