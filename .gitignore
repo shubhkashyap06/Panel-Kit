@@ -33,3 +33,9 @@ Thumbs.db
 
 # Client site checkouts (they live in their own client repos)
 gns-main/
+
+# Python package builds
+__pycache__/
+*.egg-info/
+python/dist/
+python/build/
