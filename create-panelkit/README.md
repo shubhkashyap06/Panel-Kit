@@ -37,3 +37,7 @@ It works on free tiers: Firebase **Spark** (uploaded files are stored in Firesto
 
 - The service-account key is read into memory and stored only as an encrypted Vercel environment variable. The script writes no secrets to disk, and at the end it offers to delete the downloaded key file.
 - The setup link works only until the owner account exists. Public sign-up is switched off; everyone else joins by invitation.
+
+## License
+
+[Elastic License 2.0](LICENSE): free to use, including for client work. You may not offer PanelKit to others as a hosted or managed service.

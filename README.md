@@ -137,6 +137,16 @@ npm run build         # sdk → embed → api → dashboard
 npm run import -w api -- ./content.json   # see api/scripts/import.ts for the format
 ```
 
+## License
+
+PanelKit is licensed under the [Elastic License 2.0](LICENSE). In plain words:
+
+- **You can** use it for free, including commercially: run it for your own sites, or set it up for clients as a freelancer or agency. You can also copy it, change it, and share it.
+- **You can’t** offer PanelKit itself to others as a hosted or managed CMS service.
+- **You can’t** remove or change the license and copyright notices.
+
+For anything else, such as a hosted-service license, contact the author.
+
 ## Author
 
 Designed and built by **[Shubh Kashyap](https://github.com/shubhkashyap06)**.

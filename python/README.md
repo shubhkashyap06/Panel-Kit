@@ -42,3 +42,7 @@ From the shell:
 ```bash
 panelkit get my-site news --api https://my-cms.vercel.app --limit 5
 ```
+
+## License
+
+[Elastic License 2.0](LICENSE): free to use, including for client work. You may not offer PanelKit to others as a hosted or managed service.
