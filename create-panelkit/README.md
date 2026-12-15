@@ -1,6 +1,6 @@
 # create-panelkit
 
-Set up [PanelKit](https://github.com/shubhkashyap06/Panel-kit) (a headless CMS with a visual dashboard) on **your own** Firebase project and Vercel account:
+Set up [PanelKit](https://github.com/shubhkashyap06/Panel-Kit) (a headless CMS with a visual dashboard) on **your own** Firebase project and Vercel account:
 
 ```bash
 npx create-panelkit my-cms

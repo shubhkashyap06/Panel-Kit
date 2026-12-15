@@ -1,6 +1,6 @@
 # panelkit-cms
 
-Python package for [PanelKit](https://github.com/shubhkashyap06/Panel-kit), a headless CMS with a visual dashboard that runs on **your own** Firebase project.
+Python package for [PanelKit](https://github.com/shubhkashyap06/Panel-Kit), a headless CMS with a visual dashboard that runs on **your own** Firebase project.
 
 ```bash
 pip install panelkit-cms
@@ -9,7 +9,7 @@ pip install panelkit-cms
 Until it is on PyPI, install it straight from GitHub:
 
 ```bash
-pip install "git+https://github.com/shubhkashyap06/Panel-kit.git#subdirectory=python"
+pip install "git+https://github.com/shubhkashyap06/Panel-Kit.git#subdirectory=python"
 ```
 
 ## Set up your own PanelKit

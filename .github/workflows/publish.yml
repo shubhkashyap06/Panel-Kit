@@ -3,7 +3,7 @@
 #
 # One-time setup:
 #   PyPI: https://pypi.org/manage/account/publishing/ → add a pending publisher:
-#         project panelkit-cms, owner shubhkashyap06, repo Panel-kit, workflow publish.yml, environment pypi
+#         project panelkit-cms, owner shubhkashyap06, repo Panel-Kit, workflow publish.yml, environment pypi
 #   npm:  publish once by hand (cd create-panelkit && npm publish), then on npmjs.com open the
 #         package → Settings → Trusted publisher → GitHub Actions, workflow publish.yml
 name: Publish

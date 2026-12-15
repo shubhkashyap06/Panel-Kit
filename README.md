@@ -19,7 +19,7 @@ You need Node 20+ and free Firebase and Vercel accounts. Then run:
 ```bash
 npx create-panelkit my-cms
 # or, from Python:
-pip install "git+https://github.com/shubhkashyap06/Panel-kit.git#subdirectory=python"
+pip install "git+https://github.com/shubhkashyap06/Panel-Kit.git#subdirectory=python"
 panelkit create my-cms
 ```
 
