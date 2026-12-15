@@ -17,7 +17,8 @@ export function LoginPage() {
   const [sent, setSent] = useState(false);
 
   const next = params.get('next');
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  // Same-site paths only: "//host" and "/\host" both mean another website to a browser.
+  const safeNext = next && /^\/(?![/\\])[^\\\s]*$/.test(next) ? next : '/';
   if (user) return <Navigate to={safeNext} replace />;
 
   async function submit(e: FormEvent) {
