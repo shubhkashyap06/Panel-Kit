@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useSiteContext } from '@/components/SiteLayout';
 import { Segmented } from '@/components/ui/switch';
 import { Badge, CodeBlock, PageHeader, SectionTitle } from '@/components/ui/misc';
-import { API_URL } from '@/lib/api';
+import { PUBLIC_API_URL as API_URL } from '@/lib/api';
 import { FIELD_TYPE_META } from '@/lib/fieldTypes';
 import { useTypes } from '@/lib/queries';
 

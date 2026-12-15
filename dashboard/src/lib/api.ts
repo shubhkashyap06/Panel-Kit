@@ -1,6 +1,9 @@
 import { auth } from './firebase';
 
-export const API_URL = String(import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+// Unset in a production build = the API serves this dashboard, so it is on the same address.
+export const API_URL = String(import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:4000' : '')).replace(/\/$/, '');
+/** Absolute API address, for snippets pasted into other websites. */
+export const PUBLIC_API_URL = API_URL || window.location.origin;
 
 export class ApiError extends Error {
   constructor(
