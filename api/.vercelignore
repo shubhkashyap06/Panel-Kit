@@ -1,0 +1,11 @@
+# Files `vercel deploy` must never upload from this folder.
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+service-account*.json
+*.pem
+# Not needed on the server (Vercel compiles api/index.ts itself).
+dist
+test
+node_modules
