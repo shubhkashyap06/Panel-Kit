@@ -246,26 +246,32 @@ export class FirebaseIdentity implements Identity {
       const credential = app.options.credential;
       if (!credential || !projectId) throw new Error('no service-account credentials');
       const { access_token } = await credential.getAccessToken();
-      const mask = ['signIn.email.enabled', 'signIn.email.passwordRequired', 'client.permissions.disabledUserSignup'];
-      const res = await fetch(
-        `https://identitytoolkit.googleapis.com/admin/v2/projects/${projectId}/config?updateMask=${mask.join(',')}`,
-        {
-          method: 'PATCH',
-          headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            signIn: { email: { enabled: true, passwordRequired: true } },
-            client: { permissions: { disabledUserSignup: !allowPublicSignUp } },
-          }),
-          signal: AbortSignal.timeout(10_000),
-        },
-      );
+      const url = `https://identitytoolkit.googleapis.com/admin/v2/projects/${projectId}/config`;
+      const headers = { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' };
+      // Invite and password-reset links return to the dashboard, so its domain must be authorized.
+      const current = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+      if (!current.ok) throw new Error(`HTTP ${current.status}`);
+      const domains = new Set(((await current.json()) as { authorizedDomains?: string[] }).authorizedDomains ?? []);
+      domains.add(new URL(this.dashboardUrl).hostname);
+      const mask = ['signIn.email.enabled', 'signIn.email.passwordRequired', 'client.permissions.disabledUserSignup', 'authorizedDomains'];
+      const res = await fetch(`${url}?updateMask=${mask.join(',')}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          signIn: { email: { enabled: true, passwordRequired: true } },
+          client: { permissions: { disabledUserSignup: !allowPublicSignUp } },
+          authorizedDomains: [...domains],
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return undefined;
     } catch (err) {
       console.error('Could not update Firebase Authentication settings:', err instanceof Error ? err.message : err);
       const console_ = `https://console.firebase.google.com/project/${projectId ?? '_'}/authentication`;
-      return `Open ${console_}: under Sign-in method, enable Email/Password` +
-        (allowPublicSignUp ? '.' : '; under Settings → User actions, turn off "Enable create (sign-up)".');
+      return `Open ${console_}: click Get started if shown, then under Sign-in method enable Email/Password` +
+        (allowPublicSignUp ? '.' : '; under Settings → User actions, turn off "Enable create (sign-up)".') +
+        ` Under Settings → Authorized domains, add ${new URL(this.dashboardUrl).hostname}.`;
     }
   }
 }
