@@ -12,7 +12,9 @@
     "test": "vitest run",
     "create-admin": "tsx --env-file-if-exists=.env scripts/create-admin.ts",
     "import": "tsx --env-file-if-exists=.env scripts/import.ts",
-    "import-bundle": "tsx --env-file-if-exists=.env scripts/import-bundle.ts"
+    "import-bundle": "tsx --env-file-if-exists=.env scripts/import-bundle.ts",
+    "vercel-build": "node scripts/build-dashboard.mjs && tsc -p tsconfig.json --noEmit",
+    "start": "node --import tsx src/server.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

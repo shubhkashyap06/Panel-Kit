@@ -2,6 +2,9 @@ node_modules/
 dist/
 # Built from embed/ during `npm run build`
 dashboard/public/embed.js
+# The dashboard is built into the API deployment (api/scripts/build-dashboard.mjs)
+api/public/*
+!api/public/robots.txt
 .vercel/
 coverage/
 
