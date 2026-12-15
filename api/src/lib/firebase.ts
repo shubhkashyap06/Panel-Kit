@@ -52,6 +52,12 @@ export class FirestoreStore implements Store {
   async isPlatformAdmin(uid: string) {
     return (await this.db.collection('platformAdmins').doc(uid).get()).exists;
   }
+  async hasPlatformAdmins() {
+    return !(await this.db.collection('platformAdmins').limit(1).get()).empty;
+  }
+  async addPlatformAdmin(uid: string, email: string) {
+    await this.db.collection('platformAdmins').doc(uid).set({ email, since: new Date().toISOString() });
+  }
 
   /**
    * Server-only settings (the rebuild hook URL, a bearer secret). Kept out of tenants/{id}
@@ -219,6 +225,48 @@ export class FirebaseIdentity implements Identity {
   }
   async createSetupLink(email: string) {
     return this.auth.generatePasswordResetLink(email, { url: `${this.dashboardUrl}/login` });
+  }
+  async setPasswordUser(email: string, password: string, displayName?: string) {
+    const name = displayName ? { displayName } : {};
+    try {
+      const u = await this.auth.getUserByEmail(email);
+      await this.auth.updateUser(u.uid, { password, emailVerified: true, ...name });
+      return { uid: u.uid };
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'auth/user-not-found') throw err;
+      const u = await this.auth.createUser({ email, password, emailVerified: true, ...name });
+      return { uid: u.uid };
+    }
+  }
+  async prepareEmailSignIn(allowPublicSignUp: boolean) {
+    if (process.env.FIREBASE_AUTH_EMULATOR_HOST) return undefined;
+    const app = this.auth.app;
+    const projectId = app.options.projectId ?? process.env.FIREBASE_PROJECT_ID;
+    try {
+      const credential = app.options.credential;
+      if (!credential || !projectId) throw new Error('no service-account credentials');
+      const { access_token } = await credential.getAccessToken();
+      const mask = ['signIn.email.enabled', 'signIn.email.passwordRequired', 'client.permissions.disabledUserSignup'];
+      const res = await fetch(
+        `https://identitytoolkit.googleapis.com/admin/v2/projects/${projectId}/config?updateMask=${mask.join(',')}`,
+        {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            signIn: { email: { enabled: true, passwordRequired: true } },
+            client: { permissions: { disabledUserSignup: !allowPublicSignUp } },
+          }),
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return undefined;
+    } catch (err) {
+      console.error('Could not update Firebase Authentication settings:', err instanceof Error ? err.message : err);
+      const console_ = `https://console.firebase.google.com/project/${projectId ?? '_'}/authentication`;
+      return `Open ${console_}: under Sign-in method, enable Email/Password` +
+        (allowPublicSignUp ? '.' : '; under Settings → User actions, turn off "Enable create (sign-up)".');
+    }
   }
 }
 

@@ -17,6 +17,9 @@ export interface ListEntriesOptions {
  */
 export interface Store {
   isPlatformAdmin(uid: string): Promise<boolean>;
+  /** False on a fresh install: the first-run setup screen is shown until one exists. */
+  hasPlatformAdmins(): Promise<boolean>;
+  addPlatformAdmin(uid: string, email: string): Promise<void>;
 
   getSite(siteId: string): Promise<Site | null>;
   listSites(): Promise<Site[]>;
@@ -68,6 +71,13 @@ export interface Identity {
   getOrCreateUserByEmail(email: string): Promise<{ uid: string; email: string; created: boolean }>;
   /** A one-time link the invitee uses to set a password. */
   createSetupLink(email: string): Promise<string>;
+  /** First-run setup: creates the account with this password, or sets it on an existing one. */
+  setPasswordUser(email: string, password: string, displayName?: string): Promise<{ uid: string }>;
+  /**
+   * First-run setup: switch on email/password sign-in and (unless self-serve sign-up is wanted)
+   * switch off public sign-up. Best effort: returns what the owner must do by hand if it failed.
+   */
+  prepareEmailSignIn(allowPublicSignUp: boolean): Promise<string | undefined>;
 }
 
 /**
@@ -108,6 +118,8 @@ export interface Config {
   publicCacheSeconds: number;
   /** Public base URL of this API (used for links to files it serves itself). */
   publicApiUrl: string;
+  /** Secret that the first-run setup screen asks for (SETUP_TOKEN). Unset = setup screen disabled. */
+  setupToken?: string;
 }
 
 export interface Deps {
@@ -135,5 +147,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
     maxStorageBytes: Math.max(1, Number(env.MAX_STORAGE_MB ?? (env.MEDIA_STORAGE === 'cloud-storage' ? 4608 : 800))) * 1024 * 1024,
     publicCacheSeconds: Math.max(0, Number(env.PUBLIC_CACHE_SECONDS ?? 10)),
     publicApiUrl: (env.PUBLIC_API_URL ?? deployedUrl ?? `http://localhost:${env.PORT ?? 4000}`).replace(/\/$/, ''),
+    // Short codes are guessable; ignore them so the setup screen stays locked.
+    setupToken: (env.SETUP_TOKEN?.trim().length ?? 0) >= 16 ? env.SETUP_TOKEN!.trim() : undefined,
   };
 }

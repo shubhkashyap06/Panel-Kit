@@ -25,6 +25,8 @@ export class MemoryStore implements Store {
   }
 
   async isPlatformAdmin(uid: string) { return this.platformAdmins.has(uid); }
+  async hasPlatformAdmins() { return this.platformAdmins.size > 0; }
+  async addPlatformAdmin(uid: string) { this.platformAdmins.add(uid); }
 
   async getSite(id: string) { const s = this.sites.get(id); return s ? clone(s) : null; }
   async listSites() { return [...this.sites.values()].map(clone); }
@@ -145,6 +147,14 @@ export class MemoryIdentity implements Identity {
     return { uid, email, created: true };
   }
   async createSetupLink(email: string) { return `https://example.test/setup?email=${encodeURIComponent(email)}`; }
+  passwords = new Map<string, string>(); // email -> password (tests only)
+  signInPrepared: boolean | undefined;
+  async setPasswordUser(email: string, password: string) {
+    const { uid } = await this.getOrCreateUserByEmail(email);
+    this.passwords.set(email, password);
+    return { uid };
+  }
+  async prepareEmailSignIn(allowPublicSignUp: boolean) { this.signInPrepared = !allowPublicSignUp; return undefined; }
 }
 
 export class MemoryBlobs implements Blobs {
