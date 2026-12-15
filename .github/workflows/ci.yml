@@ -25,6 +25,20 @@ jobs:
           VITE_FIREBASE_API_KEY: ci-placeholder
           VITE_FIREBASE_PROJECT_ID: ci-placeholder
 
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.9', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install ./python
+      - run: python -m unittest discover -s python/tests -v
+      - run: node create-panelkit/index.mjs --dry-run --name ci-check
+
   security-rules:
     runs-on: ubuntu-latest
     steps:
