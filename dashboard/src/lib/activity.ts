@@ -1,3 +1,4 @@
+import { DEVELOPER_TOOLS } from './features';
 import type { AuditEvent, ContentType } from './types';
 
 /** Turns an audit event into a plain-English sentence fragment and an optional link. */
@@ -12,8 +13,8 @@ export function describeEvent(e: AuditEvent, types: ContentType[] | undefined, s
     case 'member.add': return { text: `invited ${e.target} as ${String(e.meta?.role ?? 'editor')}`, href: `/s/${siteId}/team` };
     case 'member.role': return { text: `made ${e.target} ${String(e.meta?.role ?? '')}`, href: `/s/${siteId}/team` };
     case 'member.remove': return { text: `removed ${e.target}`, href: `/s/${siteId}/team` };
-    case 'type.create': return { text: `created the “${typeName(e.target)}” content type`, href: `/s/${siteId}/schema/${e.target}` };
-    case 'type.update': return { text: `changed the “${typeName(e.target)}” content type`, href: `/s/${siteId}/schema/${e.target}` };
+    case 'type.create': return { text: `created the “${typeName(e.target)}” content type`, href: DEVELOPER_TOOLS ? `/s/${siteId}/schema/${e.target}` : undefined };
+    case 'type.update': return { text: `changed the “${typeName(e.target)}” content type`, href: DEVELOPER_TOOLS ? `/s/${siteId}/schema/${e.target}` : undefined };
     case 'type.delete': return { text: `deleted the “${e.target}” content type` };
     case 'entry.create': return { text: `added to ${typeName(typeId)}`, href: entryHref };
     case 'entry.save': return { text: `saved a draft in ${typeName(typeId)}`, href: entryHref };

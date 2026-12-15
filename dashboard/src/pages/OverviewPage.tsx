@@ -4,6 +4,7 @@ import { useSiteContext } from '@/components/SiteLayout';
 import { ButtonLink } from '@/components/ui/button';
 import { PageHeader, SectionTitle, Skeleton } from '@/components/ui/misc';
 import { describeEvent } from '@/lib/activity';
+import { DEVELOPER_TOOLS } from '@/lib/features';
 import { useActivity, useMembers, useTypes } from '@/lib/queries';
 import { cn, timeAgo } from '@/lib/utils';
 
@@ -14,12 +15,13 @@ export function OverviewPage() {
   const members = useMembers(siteId);
   const base = `/s/${siteId}`;
 
-  const steps = [
-    { done: (types.data?.length ?? 0) > 0, title: 'Set up your content', body: 'Decide what your website needs — news, events, a hero banner…', href: isOwner ? `${base}/schema` : undefined },
+  const allSteps = [
+    { dev: true, done: (types.data?.length ?? 0) > 0, title: 'Set up your content', body: 'Decide what your website needs — news, events, a hero banner…', href: isOwner ? `${base}/schema` : undefined },
     { done: !!activity.data?.some((e) => e.action === 'entry.publish'), title: 'Publish something', body: 'Fill in a page and press Publish. It appears on your site within seconds.', href: types.data?.[0] ? `${base}/c/${types.data[0].id}` : undefined },
-    { done: site.allowedOrigins.length > 0, title: 'Connect your website', body: 'Paste one line of code into your site — or send the snippet to your developer.', href: `${base}/connect` },
+    { dev: true, done: site.allowedOrigins.length > 0, title: 'Connect your website', body: 'Paste one line of code into your site — or send the snippet to your developer.', href: `${base}/connect` },
     { done: (members.data?.length ?? 0) > 1, title: 'Invite your team', body: 'Give colleagues their own login so changes are tracked by name.', href: `${base}/team` },
   ];
+  const steps = allSteps.filter((s) => DEVELOPER_TOOLS || !('dev' in s));
   const remaining = steps.filter((s) => !s.done).length;
   const loaded = types.isSuccess && activity.isSuccess && members.isSuccess;
 
@@ -37,7 +39,7 @@ export function OverviewPage() {
 
       {loaded && remaining > 0 && (
         <>
-          <SectionTitle aside={<span className="num text-xs text-ink-3">{4 - remaining} of 4 done</span>}>Getting started</SectionTitle>
+          <SectionTitle aside={<span className="num text-xs text-ink-3">{steps.length - remaining} of {steps.length} done</span>}>Getting started</SectionTitle>
           <ol className="card mb-2 divide-y divide-line/[0.06]">
             {steps.map((s, i) => {
               const inner = (
@@ -74,7 +76,7 @@ export function OverviewPage() {
       ) : !types.data?.length ? (
         <div className="card flex items-center justify-between gap-4 px-4 py-4 text-sm">
           <span className="text-ink-2">No content types yet.</span>
-          {isOwner && <ButtonLink to={`${base}/schema/new`} variant="primary" size="sm">Create one</ButtonLink>}
+          {DEVELOPER_TOOLS && isOwner && <ButtonLink to={`${base}/schema/new`} variant="primary" size="sm">Create one</ButtonLink>}
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

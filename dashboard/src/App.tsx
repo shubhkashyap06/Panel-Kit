@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
 import { SiteLayout } from './components/SiteLayout';
 import { Spinner } from './components/ui/misc';
 import { useAuth } from './lib/auth';
+import { DEVELOPER_TOOLS } from './lib/features';
 import { ActivityPage } from './pages/ActivityPage';
 import { ConnectPage } from './pages/ConnectPage';
 import { LivePage } from './pages/LivePage';
@@ -49,10 +50,12 @@ export const router = createBrowserRouter([
       { path: 'media', element: <MediaPage /> },
       { path: 'team', element: <TeamPage /> },
       { path: 'activity', element: <ActivityPage /> },
-      { path: 'schema', element: <SchemaPage /> },
-      { path: 'schema/new', element: <TypeEditorPage /> },
-      { path: 'schema/:typeId', element: <TypeEditorPage /> },
-      { path: 'connect', element: <ConnectPage /> },
+      ...(DEVELOPER_TOOLS ? [
+        { path: 'schema', element: <SchemaPage /> },
+        { path: 'schema/new', element: <TypeEditorPage /> },
+        { path: 'schema/:typeId', element: <TypeEditorPage /> },
+        { path: 'connect', element: <ConnectPage /> },
+      ] : []),
       { path: 'settings', element: <SettingsPage /> },
       { path: '*', element: <NotFound inline /> },
     ],

@@ -2,6 +2,7 @@ import {
   Activity, AppWindow, Blocks, Check, ChevronsUpDown, FileText, Globe, Home, Image, LayoutGrid, Menu as MenuIcon, Plug, Plus, Rows3, Settings, Users, X,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { DEVELOPER_TOOLS } from '@/lib/features';
 import { NavLink, Outlet, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { errorMessage } from '@/lib/api';
 import { useMe, useSite, useSites, useTypes } from '@/lib/queries';
@@ -129,13 +130,16 @@ export function SiteLayout() {
           <NavItem to={`${base}/media`} icon={<Image />}>Media</NavItem>
           <NavItem to={`${base}/team`} icon={<Users />}>Team</NavItem>
           <NavItem to={`${base}/activity`} icon={<Activity />}>Activity</NavItem>
+          {!DEVELOPER_TOOLS && isOwner && <NavItem to={`${base}/settings`} icon={<Settings />}>Settings</NavItem>}
         </NavGroup>
 
-        <NavGroup label="Developer">
-          <NavItem to={`${base}/connect`} icon={<Plug />}>Connect website</NavItem>
-          {isOwner && <NavItem to={`${base}/schema`} icon={<Blocks />}>Content model</NavItem>}
-          {isOwner && <NavItem to={`${base}/settings`} icon={<Settings />}>Settings</NavItem>}
-        </NavGroup>
+        {DEVELOPER_TOOLS && (
+          <NavGroup label="Developer">
+            <NavItem to={`${base}/connect`} icon={<Plug />}>Connect website</NavItem>
+            {isOwner && <NavItem to={`${base}/schema`} icon={<Blocks />}>Content model</NavItem>}
+            {isOwner && <NavItem to={`${base}/settings`} icon={<Settings />}>Settings</NavItem>}
+          </NavGroup>
+        )}
       </div>
 
       <div className="mt-2 border-t border-line/[0.07] pt-2">
@@ -170,7 +174,8 @@ export function SiteLayout() {
 
       <main className="lg:pl-[268px]">
         {/* The live editor uses the full width; every other page sits in a readable column. */}
-        <div className={loc.pathname.endsWith("/live") ? "w-full" : "mx-auto w-full max-w-[1060px] px-5 pb-28 pt-8 sm:px-8 lg:pt-10"}>
+        {/* Trailing slash allowed: sites that host the dashboard on a sub-path often add one. */}
+        <div className={/\/live\/?$/.test(loc.pathname) ? "w-full" : "mx-auto w-full max-w-[1060px] px-5 pb-28 pt-8 sm:px-8 lg:pt-10"}>
           {site.data ? (
             <Outlet context={{ site: site.data, siteId, isOwner } satisfies SiteContext} />
           ) : (
