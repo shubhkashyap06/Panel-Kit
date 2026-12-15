@@ -2,18 +2,28 @@ import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import { DASHBOARD_CSP, serveDashboard } from './dashboard.js';
 import type { Deps } from './deps.js';
 import { HttpError } from './lib/errors.js';
 import { authenticate } from './middleware/auth.js';
 import { adminRouter } from './routes/admin.js';
 import { publicRouter } from './routes/public.js';
 
-export function createApp(deps: Deps) {
+export interface AppOptions {
+  /** Folder with the built dashboard (index.html). When set, the API also serves the dashboard. */
+  dashboardDir?: string;
+}
+
+export function createApp(deps: Deps, options: AppOptions = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Vercel sits in front; needed for correct client IPs in rate limiting.
 
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: { useDefaults: false, directives: DASHBOARD_CSP },
+    frameguard: { action: 'deny' },
+  }));
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/health', (_req, res) => { res.json({ ok: true }); });
@@ -39,6 +49,8 @@ export function createApp(deps: Deps) {
     authenticate(deps),
     adminRouter(deps),
   );
+
+  if (options.dashboardDir) serveDashboard(app, options.dashboardDir);
 
   app.use((_req, res) => {
     res.status(404).json({ error: { code: 'not_found', message: 'No such endpoint' } });
