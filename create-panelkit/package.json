@@ -1,0 +1,30 @@
+{
+  "name": "create-panelkit",
+  "version": "0.1.0",
+  "description": "Set up PanelKit, the headless CMS, on your own Firebase project and Vercel account in a few minutes.",
+  "type": "module",
+  "bin": {
+    "create-panelkit": "index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "cms",
+    "headless-cms",
+    "firebase",
+    "vercel",
+    "panelkit",
+    "create"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shubhkashyap06/Panel-kit.git",
+    "directory": "create-panelkit"
+  },
+  "homepage": "https://github.com/shubhkashyap06/Panel-kit#readme"
+}
