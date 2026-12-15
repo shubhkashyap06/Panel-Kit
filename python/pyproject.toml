@@ -7,7 +7,7 @@ name = "panelkit-cms"
 version = "0.1.0"
 description = "PanelKit headless CMS: read your site's content from Python, and set up your own PanelKit with one command."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = []
 keywords = ["cms", "headless-cms", "firebase", "vercel", "panelkit"]
 classifiers = [
