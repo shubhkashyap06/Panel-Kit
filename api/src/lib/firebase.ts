@@ -53,7 +53,21 @@ export class FirestoreStore implements Store {
     return (await this.db.collection('platformAdmins').doc(uid).get()).exists;
   }
 
-  async getSite(id: string) { return FirestoreStore.data<Site>(await this.site(id).get()); }
+  /**
+   * Server-only settings (the rebuild hook URL, a bearer secret). Kept out of tenants/{id}
+   * because members may read that document directly with the client SDK; siteSecrets/* falls
+   * under the rules' final deny-all, so only this server (Admin SDK) can read it.
+   */
+  private secret(id: string) { return this.db.collection('siteSecrets').doc(id); }
+
+  async getSite(id: string) {
+    const [snap, secret] = await this.db.getAll(this.site(id), this.secret(id));
+    const site = FirestoreStore.data<Site>(snap!);
+    if (!site) return null;
+    const hook = secret?.exists ? (secret.data() as { deployHook?: string | null }).deployHook : undefined;
+    // Older sites may still have the hook on the tenant doc; it moves on the next update.
+    return hook !== undefined ? { ...site, deployHook: hook } : site;
+  }
   async listSites() {
     return (await this.db.collection('tenants').orderBy('name').get()).docs.map((d) => d.data() as Site);
   }
@@ -71,12 +85,27 @@ export class FirestoreStore implements Store {
     await this.db.runTransaction(async (tx) => {
       const ref = this.site(site.id);
       if ((await tx.get(ref)).exists) throw conflict('That site ID is already taken');
-      tx.set(ref, site);
+      const { deployHook, ...rest } = site;
+      tx.set(ref, rest);
+      if (deployHook) tx.set(this.secret(site.id), { deployHook });
       tx.set(ref.collection('members').doc(owner.uid), { ...owner, siteId: site.id });
     });
   }
-  async updateSite(id: string, patch: Partial<Site>) { await this.site(id).update(patch); }
-  async deleteSite(id: string) { await this.db.recursiveDelete(this.site(id)); }
+  async updateSite(id: string, patch: Partial<Site>) {
+    const { deployHook, ...rest } = patch;
+    const batch = this.db.batch();
+    const update: Record<string, unknown> = { ...rest };
+    if (deployHook !== undefined) {
+      batch.set(this.secret(id), { deployHook }, { merge: true });
+      update.deployHook = FieldValue.delete(); // take it off the member-readable doc
+    }
+    batch.update(this.site(id), update);
+    await batch.commit();
+  }
+  async deleteSite(id: string) {
+    await this.db.recursiveDelete(this.site(id));
+    await this.secret(id).delete();
+  }
 
   async getMember(siteId: string, uid: string) {
     return FirestoreStore.data<Member>(await this.col(siteId, 'members').doc(uid).get());

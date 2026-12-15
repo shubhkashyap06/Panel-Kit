@@ -14,6 +14,17 @@ import type { ContentType, Entry, Media, Member, Role, Site } from '../types.js'
 
 const newId = () => randomUUID().replace(/-/g, '').slice(0, 20);
 
+/**
+ * Lets work finish after the response is sent. On Vercel this is the platform's waitUntil
+ * (the same hook @vercel/functions uses); elsewhere the process simply keeps running.
+ */
+function keepAlive(p: Promise<unknown>) {
+  const ctx = (globalThis as Record<symbol, { get?: () => { waitUntil?: (p: Promise<unknown>) => void } } | undefined>)[
+    Symbol.for('@vercel/request-context')
+  ]?.get?.();
+  ctx?.waitUntil?.(p);
+}
+
 export const ALLOWED_UPLOAD_TYPES = new Set([
   'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'application/pdf',
 ]);
@@ -73,21 +84,30 @@ export function adminRouter(deps: Deps): Router {
   async function rebuild(req: Request, reason: string): Promise<'requested' | 'failed' | undefined> {
     const site = await store.getSite(req.site!.id);
     if (!site?.deployHook) return undefined;
-    try {
-      const res = await (deps.fetch ?? fetch)(site.deployHook, {
-        method: 'POST',
-        redirect: 'error', // never follow redirects to somewhere else
-        signal: AbortSignal.timeout(5000),
-        headers: { 'User-Agent': 'PanelKit-Rebuild/1.0' },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      await store.updateSite(site.id, { lastRebuildAt: now() });
-      return 'requested';
-    } catch (err) {
-      console.error(`rebuild hook failed (${reason})`, err instanceof Error ? err.message : err);
-      await audit(req, 'site.rebuild_failed', site.id, { reason });
-      return 'failed';
-    }
+    const hook = site.deployHook;
+    const call = (async (): Promise<'requested' | 'failed'> => {
+      try {
+        const res = await (deps.fetch ?? fetch)(hook, {
+          method: 'POST',
+          redirect: 'error', // never follow redirects to somewhere else
+          signal: AbortSignal.timeout(25_000), // hosts can take 10s+ to answer a deploy hook
+          headers: { 'User-Agent': 'PanelKit-Rebuild/1.0' },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await store.updateSite(site.id, { lastRebuildAt: now() });
+        return 'requested';
+      } catch (err) {
+        console.error(`rebuild hook failed (${reason})`, err instanceof Error ? err.message : err);
+        await audit(req, 'site.rebuild_failed', site.id, { reason });
+        return 'failed';
+      }
+    })();
+    keepAlive(call);
+    // Answer the editor quickly: a hook still pending after a few seconds has almost always
+    // been accepted, and the call keeps running in the background.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const slow = new Promise<'requested'>((r) => { timer = setTimeout(() => r('requested'), 8000); });
+    return Promise.race([call, slow]).finally(() => clearTimeout(timer));
   }
 
   function checkFresh(entry: Entry, expected?: string) {
