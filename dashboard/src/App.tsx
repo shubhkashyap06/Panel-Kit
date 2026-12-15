@@ -14,6 +14,7 @@ import { MediaPage } from './pages/MediaPage';
 import { NotFound } from './pages/NotFound';
 import { OverviewPage } from './pages/OverviewPage';
 import { SchemaPage } from './pages/SchemaPage';
+import { SetupPage } from './pages/SetupPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SitesPage } from './pages/SitesPage';
 import { TeamPage } from './pages/TeamPage';
@@ -38,6 +39,7 @@ export const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/setup', element: <SetupPage /> },
   { path: '/', element: <RequireAuth><SitesPage /></RequireAuth> },
   {
     path: '/s/:siteId',
