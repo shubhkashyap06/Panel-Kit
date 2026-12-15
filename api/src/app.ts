@@ -8,6 +8,7 @@ import { HttpError } from './lib/errors.js';
 import { authenticate } from './middleware/auth.js';
 import { adminRouter } from './routes/admin.js';
 import { publicRouter } from './routes/public.js';
+import { setupRouter } from './routes/setup.js';
 
 export interface AppOptions {
   /** Folder with the built dashboard (index.html). When set, the API also serves the dashboard. */
@@ -35,17 +36,29 @@ export function createApp(deps: Deps, options: AppOptions = {}) {
     publicRouter(deps),
   );
 
+  const dashboardCors = cors({
+    origin: (origin, cb) => cb(null, !origin || deps.config.dashboardOrigins.includes(origin)),
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Authorization', 'Content-Type'],
+    maxAge: 600,
+  });
+  const noStore = (_req: Request, res: Response, next: NextFunction) => { res.setHeader('Cache-Control', 'no-store'); next(); };
+
+  /* First-run setup (creates the first owner). Strictly rate-limited; closed once an admin exists. */
+  app.use(
+    '/v1/setup',
+    dashboardCors,
+    rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }),
+    noStore,
+    setupRouter(deps),
+  );
+
   /* Admin API for the dashboard. Locked to dashboard origins + Firebase auth. */
   app.use(
     '/v1/admin',
-    cors({
-      origin: (origin, cb) => cb(null, !origin || deps.config.dashboardOrigins.includes(origin)),
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-      allowedHeaders: ['Authorization', 'Content-Type'],
-      maxAge: 600,
-    }),
+    dashboardCors,
     rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false }),
-    (_req: Request, res: Response, next: NextFunction) => { res.setHeader('Cache-Control', 'no-store'); next(); },
+    noStore,
     authenticate(deps),
     adminRouter(deps),
   );
