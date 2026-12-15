@@ -5,10 +5,12 @@ import { Button } from '@/components/ui/button';
 import { FormField, Input } from '@/components/ui/input';
 import { authErrorMessage, useAuth } from '@/lib/auth';
 import { BRAND_NAME } from '@/lib/brand';
+import { useSetupStatus } from '@/lib/setup';
 
 export function LoginPage() {
   const { user, signIn, resetPassword } = useAuth();
   const [params] = useSearchParams();
+  const setup = useSetupStatus();
   const [mode, setMode] = useState<'signin' | 'reset'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -20,6 +22,8 @@ export function LoginPage() {
   // Same-site paths only: "//host" and "/\host" both mean another website to a browser.
   const safeNext = next && /^\/(?![/\\])[^\\\s]*$/.test(next) ? next : '/';
   if (user) return <Navigate to={safeNext} replace />;
+  // A fresh install has no accounts yet: create the owner first.
+  if (setup.data?.needsSetup) return <Navigate to={`/setup${window.location.search}`} replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
