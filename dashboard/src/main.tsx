@@ -30,10 +30,23 @@ createRoot(document.getElementById('root')!).render(
           <RouterProvider router={router} />
           <Toaster
             position="bottom-right"
+            gap={10}
+            offset={20}
             toastOptions={{
               classNames: {
-                toast: 'glass !rounded-lg !border-0 !text-ink !text-sm !font-sans',
-                description: '!text-ink-2',
+                // Solid surface in both themes (a translucent toast over a busy preview is unreadable).
+                toast:
+                  '!bg-surface !text-ink !border !border-line/10 !rounded-xl !shadow-pop !font-sans !text-sm !items-start !gap-3 !px-4 !py-3.5 !w-[360px]',
+                title: '!text-ink !font-semibold !leading-snug',
+                description: '!text-ink-2 !text-[13px] !leading-relaxed !mt-0.5',
+                icon: '!mt-0.5',
+                success: '[&_[data-icon]]:!text-ok',
+                warning: '[&_[data-icon]]:!text-warn',
+                error: '[&_[data-icon]]:!text-danger',
+                info: '[&_[data-icon]]:!text-accent',
+                actionButton: '!bg-accent !text-accent-ink !rounded-md !font-medium',
+                cancelButton: '!bg-sunken !text-ink-2 !rounded-md',
+                closeButton: '!bg-surface !text-ink-3 !border-line/10',
               },
             }}
           />
