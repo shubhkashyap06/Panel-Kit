@@ -1,0 +1,51 @@
+# Publishes the pip package (panelkit-cms) and the npm setup command (create-panelkit) when a
+# GitHub release is published. Uses trusted publishing (OpenID Connect): no tokens are stored.
+#
+# One-time setup:
+#   PyPI: https://pypi.org/manage/account/publishing/ → add a pending publisher:
+#         project panelkit-cms, owner shubhkashyap06, repo Panel-kit, workflow publish.yml, environment pypi
+#   npm:  publish once by hand (cd create-panelkit && npm publish), then on npmjs.com open the
+#         package → Settings → Trusted publisher → GitHub Actions, workflow publish.yml
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s python/tests
+        env:
+          PYTHONPATH: python/src
+      - run: pip install build && python -m build python
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python/dist
+
+  npm:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@latest
+      - run: node create-panelkit/index.mjs --help
+      - run: npm publish --provenance --access public
+        working-directory: create-panelkit
