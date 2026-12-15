@@ -43,6 +43,11 @@ if (!buildEnv.VITE_FIREBASE_API_KEY || !projectId) {
 }
 
 const run = (cmd) => execSync(cmd, { cwd: root, env: buildEnv, stdio: 'inherit' });
+// A Git-connected Vercel project with Root Directory "api" installs only the API's packages:
+// install the workspace (with its build tools) first.
+if (!existsSync(path.join(root, 'node_modules', 'vite')) && !existsSync(path.join(root, 'dashboard', 'node_modules', 'vite'))) {
+  run('npm ci --include=dev --no-audit --no-fund');
+}
 run('npm run build -w embed');
 run('npm run build -w dashboard');
 
