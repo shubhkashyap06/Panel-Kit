@@ -28,7 +28,7 @@ export interface PanelOptions {
   onDirty?: (dirty: boolean) => void;
   onCreated?: (entryId: string) => void;
   onDeleted?: () => void;
-  onPublished?: () => void;
+  onPublished?: (rebuild?: 'requested' | 'failed') => void;
   onClose: () => void;
 }
 
@@ -132,10 +132,10 @@ function EditorForm({ type, initial, single, panel }: { type: ContentType; initi
     },
     onSuccess: ({ e, wasNew, rebuild }) => {
       accept(e);
-      if (rebuild === 'requested') toast.success('Published', { description: 'Your website is updating. Changes appear in about a minute.' });
-      else if (rebuild === 'failed') toast.warning('Published, but the website didn’t start updating', { description: 'Try “Update website now” in Settings, or tell the site owner.' });
+      if (rebuild === 'requested') toast.success('Published', { description: 'Your website is updating — changes go live in about a minute.' });
+      else if (rebuild === 'failed') toast.warning('Published — website update not started', { description: 'Your change is saved. Use “Update website now” in Settings to push it live.' });
       else toast.success('Published', { description: 'Your website will show it within a few seconds.' });
-      panel?.onPublished?.();
+      panel?.onPublished?.(rebuild);
       if (wasNew && !single) {
         if (panel) panel.onCreated?.(e.id);
         else go(`${base}/${e.id}`);

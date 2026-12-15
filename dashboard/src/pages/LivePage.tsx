@@ -1,8 +1,9 @@
 import {
-  ArrowRight, ExternalLink, FileText, Globe, Laptop, MousePointerClick, Plus, RotateCw, Rows3, Smartphone, Tablet,
+  ArrowRight, CloudUpload, ExternalLink, FileText, Globe, Laptop, MousePointerClick, Plus, RotateCw, Rows3, Smartphone, Tablet,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useSiteContext } from '@/components/SiteLayout';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
@@ -11,6 +12,7 @@ import { Segmented, Switch } from '@/components/ui/switch';
 import { useEntries, useTypes } from '@/lib/queries';
 import type { ContentType, EntryData } from '@/lib/types';
 import { cn, entryStatus, entryTitle, timeAgo } from '@/lib/utils';
+import { DEVELOPER_TOOLS } from '@/lib/features';
 import { EntryEditor } from './EntryEditorPage';
 
 type Device = 'desktop' | 'tablet' | 'mobile';
@@ -45,6 +47,8 @@ export function LivePage() {
 
   const [origin, setOrigin] = useState(() => {
     const saved = localStorage.getItem(storeKey);
+    // Dashboard served from the website itself (e.g. example.com/admin): show that same site.
+    if (origins.includes(window.location.origin)) return window.location.origin;
     return saved && origins.includes(saved) ? saved : origins[0] ?? '';
   });
   const [path, setPath] = useState('/');
@@ -56,6 +60,9 @@ export function LivePage() {
   const [pageTypes, setPageTypes] = useState<string[]>([]);
   const [sel, setSel] = useState<Selection | null>(null);
   const [pending, setPending] = useState<(() => void) | null>(null);
+  /** Set while the website rebuilds after a publish: when it started, and the build seen then. */
+  const [updating, setUpdating] = useState<{ since: number; baseline: string | null } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const frame = useRef<HTMLIFrameElement>(null);
   const dirty = useRef(false);
@@ -105,6 +112,47 @@ export function LivePage() {
     post({ type: 'refresh' });
     setSel(null);
   }), [guard, clearDraft, post]);
+
+  const readBuild = useCallback(async (): Promise<string | null> => {
+    try {
+      const r = await fetch(`${origin}/panelkit-build.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) return null;
+      const j = (await r.json()) as { builtAt?: unknown };
+      return typeof j.builtAt === 'string' ? j.builtAt : null;
+    } catch {
+      return null;
+    }
+  }, [origin]);
+
+  const startUpdating = useCallback(async () => {
+    const since = Date.now();
+    setUpdating({ since, baseline: null });
+    const baseline = await readBuild();
+    setUpdating((u) => (u && u.since === since ? { since, baseline } : u));
+  }, [readBuild]);
+
+  // While updating: tick the timer, and poll the site until a build newer than the publish is online.
+  useEffect(() => {
+    if (!updating) return;
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    const poll = window.setInterval(async () => {
+      const elapsed = Date.now() - updating.since;
+      const built = await readBuild();
+      const fresh = !!built && built !== updating.baseline && Date.parse(built) > updating.since - 5000;
+      // Sites without the build marker: reload once after a typical build time.
+      const fallback = !built && elapsed > 90_000;
+      if (fresh || fallback) {
+        setUpdating(null);
+        setConnection('waiting');
+        setFrameKey((k) => k + 1);
+        if (fresh) toast.success('Your website is updated', { description: 'The preview now shows the live version.' });
+      } else if (elapsed > 8 * 60_000) {
+        setUpdating(null);
+        toast.warning('Still updating', { description: 'The website is taking longer than usual. Reload the preview in a minute.' });
+      }
+    }, 5000);
+    return () => { window.clearInterval(tick); window.clearInterval(poll); };
+  }, [updating, readBuild]);
 
   // Messages from the embed script inside the frame.
   useEffect(() => {
@@ -178,8 +226,8 @@ export function LivePage() {
     <div className="flex h-[calc(100dvh-48px)] gap-3 p-3 lg:h-[100dvh] lg:pl-0">
       {/* Browser */}
       <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-        <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-          <form onSubmit={go} className="flex h-8 min-w-[220px] flex-1 items-center rounded-full bg-sunken pl-3 pr-1 text-sm focus-within:ring-2 focus-within:ring-accent/30">
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+          <form onSubmit={go} className="flex h-8 min-w-[140px] flex-1 items-center rounded-full bg-sunken pl-3 pr-1 text-sm focus-within:ring-2 focus-within:ring-accent/30">
             <Globe className="mr-2 size-3.5 shrink-0 text-ink-3" />
             {origins.length > 1 ? (
               <select
@@ -213,12 +261,13 @@ export function LivePage() {
             ]}
           />
 
-          <label className="flex h-8 cursor-pointer items-center gap-2 rounded-full px-2.5 text-sm text-ink-2 hover:bg-ink/[0.04]">
+          <label title="Click to edit" className="flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full px-2.5 text-sm text-ink-2 hover:bg-ink/[0.04]">
             <Switch checked={editMode} onCheckedChange={setEditMode} />
-            Click to edit
+            <span className="hidden whitespace-nowrap 2xl:inline">Click to edit</span>
+            <span className="whitespace-nowrap 2xl:hidden">Edit</span>
           </label>
 
-          <div className="flex items-center">
+          <div className="flex shrink-0 items-center">
             <Button variant="ghost" size="icon-sm" aria-label="Reload page" onClick={() => go()}><RotateCw /></Button>
             <a
               href={src}
@@ -248,6 +297,16 @@ export function LivePage() {
               referrerPolicy="strict-origin-when-cross-origin"
             />
           </div>
+          {updating && (
+            <div role="status" className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-line/10 bg-surface py-2 pl-3 pr-4 text-[13px] text-ink shadow-pop animate-fade-in">
+              <CloudUpload className="size-4 text-accent" />
+              <span className="font-medium">Updating your website</span>
+              <span className="tabular-nums text-ink-3">
+                {Math.floor(Math.max(0, now - updating.since) / 60000)}:{String(Math.floor(Math.max(0, now - updating.since) / 1000) % 60).padStart(2, '0')}
+              </span>
+              <Spinner className="size-3.5 text-ink-3" />
+            </div>
+          )}
           {connection === 'waiting' && (
             <div className="glass pointer-events-none absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1.5 text-xs text-ink-2 animate-fade-in">
               <Spinner className="size-3" /> Connecting to your site…
@@ -269,7 +328,10 @@ export function LivePage() {
               onData,
               onDirty,
               onClose: closeEditor,
-              onPublished: () => post({ type: 'refresh' }),
+              onPublished: (rebuild) => {
+                post({ type: 'refresh' });
+                if (rebuild === 'requested') void startUpdating();
+              },
               onCreated: (id) => { lastDraft.current = null; setSel({ typeId: sel.typeId, entryId: id }); },
               onDeleted: () => { clearDraft(); post({ type: 'refresh' }); setSel({ typeId: sel.typeId }); },
             }}
@@ -331,8 +393,10 @@ function Idle({
         </p>
         {connection === 'missing' && (
           <p className="mt-2 text-xs leading-relaxed text-ink-3">
-            Add the embed script from <Link to={`/s/${siteId}/connect`} className="underline underline-offset-2 hover:text-ink">Connect website</Link>.
-            If the page stays blank, your site may block being shown in a frame (X-Frame-Options).
+            {DEVELOPER_TOOLS ? (
+              <>Add the embed script from <Link to={`/s/${siteId}/connect`} className="underline underline-offset-2 hover:text-ink">Connect website</Link>. </>
+            ) : null}
+            If the page stays blank, reload it, or open the admin from your website’s own address.
           </p>
         )}
       </div>
