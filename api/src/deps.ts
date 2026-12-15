@@ -121,11 +121,12 @@ export interface Deps {
 }
 
 export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
-  const dashboardUrl = (env.DASHBOARD_URL ?? 'http://localhost:5173').replace(/\/$/, '');
-  const origins = (env.DASHBOARD_ORIGINS ?? dashboardUrl)
-    .split(',')
+  // On Vercel the dashboard is served by this same deployment, so its address is the default.
+  const deployedUrl = env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
+  const dashboardUrl = (env.DASHBOARD_URL ?? deployedUrl ?? 'http://localhost:5173').replace(/\/$/, '');
+  const origins = [...new Set([...(env.DASHBOARD_ORIGINS ?? dashboardUrl).split(','), ...(deployedUrl ? [deployedUrl] : [])]
     .map((s) => s.trim().replace(/\/$/, ''))
-    .filter(Boolean);
+    .filter(Boolean))];
   return {
     dashboardOrigins: origins,
     dashboardUrl,
@@ -133,6 +134,6 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
     maxUploadBytes: Math.max(1, Number(env.MAX_UPLOAD_MB ?? 10)) * 1024 * 1024,
     maxStorageBytes: Math.max(1, Number(env.MAX_STORAGE_MB ?? (env.MEDIA_STORAGE === 'cloud-storage' ? 4608 : 800))) * 1024 * 1024,
     publicCacheSeconds: Math.max(0, Number(env.PUBLIC_CACHE_SECONDS ?? 10)),
-    publicApiUrl: (env.PUBLIC_API_URL ?? `http://localhost:${env.PORT ?? 4000}`).replace(/\/$/, ''),
+    publicApiUrl: (env.PUBLIC_API_URL ?? deployedUrl ?? `http://localhost:${env.PORT ?? 4000}`).replace(/\/$/, ''),
   };
 }
