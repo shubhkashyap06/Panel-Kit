@@ -6,10 +6,33 @@ A multi-tenant headless CMS you can connect to **any** website: plain HTML, Word
 Editors change content in a clean dashboard, press **Publish**, and the live site updates within seconds. No redeploys.
 
 ```
- Dashboard (React, Firebase Hosting) ──► API (Express on Vercel) ──► Firestore / Cloud Storage
-                                               │
-         Websites read published content ◄─────┘  via  <script> embed · REST · @panelkit/client SDK
+ ┌────────── one Vercel deployment ──────────┐
+ │ Dashboard (React)  ──►  API (Express)      │ ──►  your Firebase project (Auth, Firestore)
+ └──────────────────────────┬─────────────────┘
+   Websites read published content ◄┘  via  <script> embed · REST · JS SDK · Python
 ```
+
+## Set up your own in 5 minutes
+
+You need Node 20+ and free Firebase and Vercel accounts. Then run:
+
+```bash
+npx create-panelkit my-cms
+# or, from Python:
+pip install "git+https://github.com/shubhkashyap06/Panel-kit.git#subdirectory=python"
+panelkit create my-cms
+```
+
+The setup command signs you in to Firebase and Vercel, then:
+
+- creates or picks a Firebase project, its web app and its Firestore database;
+- publishes the security rules;
+- stores the settings as encrypted Vercel environment variables;
+- deploys the dashboard and API together as **one site**.
+
+It asks you to do only two clicks in the Firebase console: switch on email sign-in, and download a service-account key. At the end it prints a one-time link, `https://your-site.vercel.app/setup?token=…`, where you create the owner account. After that you invite your team from the dashboard.
+
+The free tiers are enough: Firebase **Spark** (uploaded files are stored in Firestore) and Vercel **Hobby**. Hobby is for non-commercial use, so client work needs Vercel Pro. Add `--dry-run` to see every step without changing anything; `create-panelkit/README.md` lists all the options.
 
 ## Try it locally in one command
 
@@ -28,10 +51,12 @@ Media uploads need real Cloud Storage and are disabled in the demo.
 
 | Folder | What it is |
 | --- | --- |
-| `api/` | Express + TypeScript REST API. Public read API (`/v1/sites/:siteId/...`) and authenticated admin API (`/v1/admin/...`). Deploys to Vercel. |
+| `api/` | Express + TypeScript REST API. Public read API (`/v1/sites/:siteId/...`) and authenticated admin API (`/v1/admin/...`). Deploys to Vercel and serves the dashboard from the same address. |
 | `dashboard/` | React + Vite admin UI: **live site editor** (click anything on your real website to edit it), content editor, drafts and publishing, version history, media library, team, schema builder, activity log. |
 | `embed/` | Dependency-free `embed.js` (~9 KB) that fills `data-cms` elements on any page. Built into `dashboard/public/`. |
 | `sdk/` | `@panelkit/client`: typed JS client plus React hooks (`useCollection`, `useSingle`, `live` updates). |
+| `create-panelkit/` | The `npx create-panelkit` setup command (no dependencies). |
+| `python/` | `panelkit-cms` pip package: a Python content client plus the `panelkit create` command. |
 | `firebase/` | Firestore and Storage security rules (with emulator tests), indexes, Hosting config with CSP. |
 | `examples/` | Plain HTML, REST `fetch`, and React SDK examples. |
 
@@ -50,40 +75,34 @@ Media uploads need real Cloud Storage and are disabled in the demo.
 - **XSS.** Rich text is sanitized on save (allowlist). Links are restricted to http(s), mailto, tel and relative URLs. The embed escapes everything except sanitized rich text.
 - **Uploads.** Direct-to-Storage signed URLs with a size cap, an allowlist of MIME types (no SVG), verification after upload, and per-site paths. Nothing touches API disk.
 - **Hardening.** Helmet, rate limits, JSON body limits, zod validation on every input, strict CSP on the dashboard, `no-store` on admin responses.
+- **First-run setup.** The `/setup` screen needs `SETUP_TOKEN` (compared in constant time, rate-limited) and closes once an owner exists. Public sign-up is switched off; everyone else joins by invitation.
 - **No secrets in the repo.** Credentials come from env vars or Application Default Credentials only.
 
-## Deploy
+## Manual setup
 
-### 1. Firebase project
-1. Create a project in the Firebase console. Enable **Authentication → Email/Password**, **Firestore** and **Storage**.
-2. Create a **Web app** and copy its config into `dashboard/.env` (see `dashboard/.env.example`).
-3. Deploy the rules, indexes and dashboard:
+`npx create-panelkit` does all of this for you. To do it by hand:
+
+1. **Firebase**: create a project. Enable **Authentication → Email/Password** and **Firestore**, then add a **Web app**. Publish the rules and indexes:
    ```bash
-   npm run build
-   cd firebase && firebase deploy --only firestore,storage,hosting --project YOUR_PROJECT_ID
+   cd firebase && firebase deploy --only firestore --project YOUR_PROJECT_ID
    ```
-4. Allow the dashboard to upload to the bucket (edit the origin in `firebase/storage-cors.json` first):
-   ```bash
-   gcloud storage buckets update gs://YOUR_BUCKET --cors-file=firebase/storage-cors.json
-   ```
+2. **Vercel**: import this repository with **Root Directory** set to `api`. Set these environment variables (`api/.env.example` explains each one):
+   - From a service-account key (Project settings → Service accounts): `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`. **Never commit the key file.**
+   - From the web app config: `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_APP_ID`.
+   - `MEDIA_STORAGE=firestore` (free Spark plan) or `cloud-storage` (Blaze).
+   - `SETUP_TOKEN`: any random string of 16+ characters.
 
-### 2. API on Vercel
-1. Create a service-account key for the API in the Google Cloud console. **Do not commit it.** Set these Vercel env vars from it:
-   `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, plus `FIREBASE_STORAGE_BUCKET`, `DASHBOARD_URL`, `DASHBOARD_ORIGINS` (see `api/.env.example`).
-2. Deploy from `api/`: `vercel deploy --prod`.
-3. Put the API URL into `VITE_API_URL` in `dashboard/.env`, rebuild, and redeploy Hosting.
+   The build (`npm run vercel-build`) compiles the dashboard into the deployment.
+3. Open `https://YOUR-SITE.vercel.app/setup?token=YOUR_SETUP_TOKEN` and create the owner account. The setup screen closes for good once an owner exists. Without `SETUP_TOKEN` it stays locked; use `npm run create-admin -- you@example.com` instead.
+4. Sign in, create a site from a starter, add your website's address under **Settings → Allowed websites**, and paste the snippet from **Connect website**.
 
-### 3. First admin
-```bash
-cd api && cp .env.example .env   # fill in the same values as Vercel
-npm run create-admin -w api -- you@example.com
-```
-Sign in, create a site from a starter, add your website's address under **Settings → Allowed websites**, and paste the snippet from **Connect website**.
+Prefer separate hosts? Build the dashboard with `VITE_API_URL` and the `VITE_FIREBASE_*` variables (`dashboard/.env.example`) and host `dashboard/dist` anywhere. Set `PANELKIT_DASHBOARD=false` on the API to deploy only the API.
+For Cloud Storage uploads, apply `firebase/storage-cors.json` to your bucket (`gcloud storage buckets update gs://BUCKET --cors-file=…`).
 
 ## Connect a website
 
 ```html
-<script src="https://YOUR-PANEL.web.app/embed.js" data-site="SITE_ID" data-api="https://YOUR-API.vercel.app" defer></script>
+<script src="https://YOUR-SITE.vercel.app/embed.js" data-site="SITE_ID" data-api="https://YOUR-SITE.vercel.app" defer></script>
 
 <h1 data-cms="hero" data-field="headline">Fallback text</h1>
 <div data-cms="news" data-template="cards" data-limit="3"></div>
@@ -91,13 +110,23 @@ Sign in, create a site from a starter, add your website's address under **Settin
 ```
 
 Built-in layouts: `list`, `cards`, `gallery`, `marquee`, `faq`. They are themeable with `--pk-accent`, `--pk-radius` and `--pk-gap`.
-Or use the REST API directly, or the SDK (`sdk/README.md`).
+Or use the REST API directly, the JS SDK (`sdk/README.md`), or Python:
+
+```python
+from panelkit_cms import PanelKit
+
+cms = PanelKit(site_id="SITE_ID", api_url="https://YOUR-SITE.vercel.app")
+for story in cms.collection("news", limit=3)["data"]:
+    print(story["title"])
+```
 
 ## Development
 
 ```bash
 npm run typecheck     # api, dashboard, sdk
-npm test              # API (27) + embed (7) tests
+npm test              # API + embed tests
+npm run test:python   # Python package
+npm run setup -- --dry-run   # walk through the setup command without changing anything
 npm run test:rules    # Firestore/Storage rules on the emulators
 npm run build         # sdk → embed → api → dashboard
 ```
