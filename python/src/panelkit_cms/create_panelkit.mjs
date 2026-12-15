@@ -23,7 +23,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 
 const VERSION = '0.1.0';
-const REPO = process.env.PANELKIT_REPO ?? 'shubhkashyap06/Panel-kit';
+const REPO = process.env.PANELKIT_REPO ?? 'shubhkashyap06/Panel-Kit';
 const WIN = process.platform === 'win32';
 
 const HELP = `create-panelkit ${VERSION}: set up PanelKit on your own Firebase + Vercel
