@@ -256,10 +256,33 @@ html.pk-editing [data-pk-entry]:hover{outline:1.5px solid rgba(31,111,92,.85);ou
     });
   }
 
+  /**
+   * The site's own pages, read from its menus (nav, header, footer; else every link), so the
+   * live editor can offer them in a list. Only same-site pages; files and anchors are skipped.
+   */
+  function sitePages() {
+    const scoped = [...document.querySelectorAll<HTMLAnchorElement>('nav a[href], header a[href], footer a[href]')];
+    const links = scoped.length ? scoped : [...document.querySelectorAll<HTMLAnchorElement>('a[href]')];
+    const seen = new Set<string>();
+    const pages: { path: string; label: string }[] = [];
+    for (const a of links) {
+      let url: URL;
+      try { url = new URL(a.getAttribute('href') ?? '', location.href); } catch { continue; }
+      if (url.origin !== location.origin || /\.(pdf|jpe?g|png|gif|webp|svg|zip|docx?|xlsx?|mp4)$/i.test(url.pathname)) continue;
+      const path = url.pathname + url.search;
+      if (seen.has(path)) continue;
+      seen.add(path);
+      const label = (a.getAttribute('aria-label') || a.textContent || '').replace(/\s+/g, ' ').trim();
+      pages.push({ path, label: label || path });
+      if (pages.length >= 100) break;
+    }
+    return pages;
+  }
+
   function start() {
     renderAll();
     const onPage = [...new Set(cmsElements().map((el) => el.dataset.cms ?? ''))].filter(Boolean);
-    toDashboard({ type: 'hello', path: location.pathname + location.search, title: document.title, types: onPage });
+    toDashboard({ type: 'hello', path: location.pathname + location.search, title: document.title, types: onPage, pages: sitePages() });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
