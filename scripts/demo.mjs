@@ -6,7 +6,7 @@
  *   npm run demo        → open http://localhost:5173
  *   sign in with demo@panelkit.test / demo-panelkit-2026 (emulator-only account)
  *
- * Requires the Firebase CLI (npm i -g firebase-tools) and Java 11+ for the emulators.
+ * Requires the Firebase CLI (npm i -g firebase-tools) and Java 25+ for the emulators (Firebase CLI 16 needs it).
  * Note: media uploads need real Cloud Storage signed URLs, so they are disabled in the demo.
  */
 import { spawn } from 'node:child_process';

@@ -36,7 +36,7 @@ The free tiers are enough: Firebase **Spark** (uploaded files are stored in Fire
 
 ## Try it locally in one command
 
-Needs Node 20+, Java 11+ and the Firebase CLI (`npm i -g firebase-tools`). Runs entirely on the Firebase emulators, with no real project or keys.
+Needs Node 22+, Java 25+ and the Firebase CLI (`npm i -g firebase-tools`). Runs entirely on the Firebase emulators, with no real project or keys.
 
 ```bash
 npm install
