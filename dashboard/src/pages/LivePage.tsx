@@ -1,11 +1,12 @@
 import {
-  ArrowRight, CloudUpload, ExternalLink, FileText, Globe, Laptop, MousePointerClick, Plus, RotateCw, Rows3, Smartphone, Tablet,
+  ArrowRight, Check, ChevronDown, CloudUpload, ExternalLink, FileText, Globe, Laptop, MousePointerClick, Plus, RotateCw, Rows3, Smartphone, Tablet,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useSiteContext } from '@/components/SiteLayout';
 import { Button, ButtonLink } from '@/components/ui/button';
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { EmptyState, LoadingRows, Spinner, StatusPill } from '@/components/ui/misc';
 import { Segmented, Switch } from '@/components/ui/switch';
@@ -28,10 +29,38 @@ interface FrameMessage {
   type?: string;
   path?: unknown;
   types?: unknown;
+  /** The website's own pages (its menu), so editors can move around without typing paths. */
+  pages?: unknown;
   typeId?: unknown;
   entryId?: unknown;
   field?: unknown;
 }
+
+interface SitePage { path: string; label: string; group?: string }
+
+/** Keeps only well-formed, same-site paths from the frame's page list. */
+function readPages(raw: unknown): SitePage[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: SitePage[] = [];
+  for (const p of raw.slice(0, 200)) {
+    if (!p || typeof p !== 'object') continue;
+    const { path, label, group } = p as Record<string, unknown>;
+    if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.length > 300) continue;
+    const key = `${typeof group === 'string' ? group : ''}\n${path}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      path,
+      label: (typeof label === 'string' && label.trim() ? label.trim() : path).slice(0, 80),
+      group: typeof group === 'string' && group.trim() ? group.trim().slice(0, 60) : undefined,
+    });
+  }
+  return out;
+}
+
+/** Same page, ignoring a trailing slash. */
+const samePath = (a: string, b: string) => (a.replace(/\/+$/, '') || '/') === (b.replace(/\/+$/, '') || '/');
 
 /**
  * The client's real website in a frame, with click-to-edit.
@@ -58,6 +87,7 @@ export function LivePage() {
   const [editMode, setEditMode] = useState(true);
   const [connection, setConnection] = useState<Connection>('waiting');
   const [pageTypes, setPageTypes] = useState<string[]>([]);
+  const [sitePages, setSitePages] = useState<SitePage[]>([]);
   const [sel, setSel] = useState<Selection | null>(null);
   const [pending, setPending] = useState<(() => void) | null>(null);
   /** Set while the website rebuilds after a publish: when it started, and the build seen then. */
@@ -164,6 +194,8 @@ export function LivePage() {
         setConnection('connected');
         setPageTypes(Array.isArray(m.types) ? m.types.filter((t): t is string => typeof t === 'string') : []);
         if (typeof m.path === 'string') setPath(m.path);
+        const pages = readPages(m.pages);
+        if (pages.length) setSitePages(pages);
         post({ type: 'edit', enabled: editModeRef.current });
         const d = lastDraft.current;
         if (d?.data) post({ type: 'draft', ...d });
@@ -187,14 +219,28 @@ export function LivePage() {
     window.setTimeout(() => setConnection((c) => (c === 'waiting' ? 'missing' : c)), 3000);
   }
 
-  function go(e?: FormEvent) {
-    e?.preventDefault();
-    const p = path.trim() ? (path.trim().startsWith('/') ? path.trim() : `/${path.trim()}`) : '/';
+  function openPage(raw: string) {
+    const p = raw.trim() ? (raw.trim().startsWith('/') ? raw.trim() : `/${raw.trim()}`) : '/';
     setPath(p);
     setConnection('waiting');
     setSrc(`${origin}${p}`);
     setFrameKey((k) => k + 1);
   }
+
+  function go(e?: FormEvent) {
+    e?.preventDefault();
+    openPage(path);
+  }
+
+  /** The page list, grouped the way the website's menu groups it. */
+  const pageGroups = useMemo(() => {
+    const groups = new Map<string, SitePage[]>();
+    for (const p of sitePages) {
+      const g = p.group ?? '';
+      groups.set(g, [...(groups.get(g) ?? []), p]);
+    }
+    return [...groups.entries()];
+  }, [sitePages]);
 
   // Stream form edits into the frame (lightly debounced so typing stays smooth).
   const timer = useRef<number>();
@@ -227,6 +273,34 @@ export function LivePage() {
       {/* Browser */}
       <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
         <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+          {sitePages.length > 0 && (
+            <Menu>
+              <MenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1.5 rounded-full bg-sunken px-3" aria-label="Go to a page">
+                  <FileText className="size-3.5" />
+                  <span className="hidden sm:inline">Pages</span>
+                  <ChevronDown className="size-3.5 text-ink-3" />
+                </Button>
+              </MenuTrigger>
+              <MenuContent className="max-h-[min(70vh,560px)] w-64 overflow-y-auto">
+                {pageGroups.map(([group, pages], i) => (
+                  <div key={group || '_'}>
+                    {i > 0 && <MenuSeparator />}
+                    {group && <MenuLabel>{group}</MenuLabel>}
+                    {pages.map((p) => (
+                      <MenuItem
+                        key={`${group}:${p.path}`}
+                        onSelect={() => openPage(p.path)}
+                        icon={samePath(p.path, path) ? <Check /> : <span className="size-4" />}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{p.label}</span>
+                      </MenuItem>
+                    ))}
+                  </div>
+                ))}
+              </MenuContent>
+            </Menu>
+          )}
           <form onSubmit={go} className="flex h-8 min-w-[140px] flex-1 items-center rounded-full bg-sunken pl-3 pr-1 text-sm focus-within:ring-2 focus-within:ring-accent/30">
             <Globe className="mr-2 size-3.5 shrink-0 text-ink-3" />
             {origins.length > 1 ? (
