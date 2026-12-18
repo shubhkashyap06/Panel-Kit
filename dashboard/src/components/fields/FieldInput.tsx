@@ -27,8 +27,12 @@ interface Props {
   path: string;
 }
 
-/** Fields that take the full width of a two-column layout. */
-export const WIDE_TYPES = new Set(['textarea', 'richtext', 'gallery', 'list', 'group', 'blocks', 'strings', 'file']);
+/**
+ * Fields that take the full width of a two-column layout. An image needs room for its
+ * preview and its Replace/Remove buttons; squeezed into half a narrow panel, the buttons
+ * spilled under the next field and could not be clicked.
+ */
+export const WIDE_TYPES = new Set(['textarea', 'richtext', 'image', 'gallery', 'list', 'group', 'blocks', 'strings', 'file']);
 
 /**
  * Site-relative image paths (like /images/a.webp) live on the website, not on the
@@ -172,11 +176,11 @@ function ImageField({ siteId, value, onChange }: { siteId: string; value: ImageV
   return (
     <div {...handlers}>
       {value?.url ? (
-        <div className="flex gap-4 rounded-lg bg-surface p-2.5 shadow-card">
+        <div className="flex flex-wrap gap-3 rounded-lg bg-surface p-2.5 shadow-card">
           <img src={asset(value.url)} alt={value.alt ?? ''} className="h-24 w-36 shrink-0 rounded-md bg-sunken object-cover" />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex min-w-[11rem] flex-1 flex-col gap-2">
             <Input placeholder="Describe the image (for accessibility & SEO)" value={value.alt ?? ''} onChange={(e) => onChange({ ...value, alt: e.target.value })} />
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <Button size="sm" onClick={() => setOpen(true)}>Replace</Button>
               <Button size="sm" variant="danger-ghost" onClick={() => onChange(null)}>Remove</Button>
             </div>
